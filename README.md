@@ -7,6 +7,9 @@ Companions: [medical-vlm-eval](https://github.com/qh2162/medical-vlm-eval)
 [procova-simulation](https://github.com/qh2162/procova-simulation)
 (trial sample-size value of the prognostic score).
 
+Technical overview tying all three projects together:
+[`docs/technical_overview.md`](docs/technical_overview.md).
+
 An end-to-end research demo: a Gemini function-calling agent drives
 deterministic tools that extract radiomics features live from CT + RTSTRUCT
 DICOM, score the patient with ridge-Cox prognostic models, place the scores
@@ -186,6 +189,22 @@ python3 demo.py --data-root /path/to/nsclc-radiomics LUNG1-001 LUNG1-091
 Outputs: console tool-call trace, `examples/transcript_<PatientID>.md`
 (full audit record), `examples/report_<PatientID>.md`.
 
+## Demo recording
+
+A real terminal recording of the two contrast cases is shipped as an
+asciinema cast: [`examples/demo.cast`](examples/demo.cast)
+(recorded 2026-12-21; playback: `asciinema play examples/demo.cast`).
+The cases were run as separate commands with a 75-second pause between
+them to stay within the Gemini free-tier rate limit; the cast's 2-second
+idle-time limit compresses that pause in playback. The API key was
+supplied via the `GEMINI_API_KEY` environment variable and does not
+appear in the recording. Plain-text capture of the same run:
+[`examples/demo_terminal_capture.txt`](examples/demo_terminal_capture.txt).
+Narration and shot list for a 3-minute walkthrough:
+[`docs/demo_script.md`](docs/demo_script.md) and
+[`docs/demo_storyboard.md`](docs/demo_storyboard.md); annotated
+transcript: [`examples/demo_transcript_annotated.md`](examples/demo_transcript_annotated.md).
+
 ## Repository layout
 
 ```
@@ -204,7 +223,7 @@ models/
 results/                    modeling, PyRadiomics, external validation, segmentation
 scripts/                    evaluation scripts (e.g. segmentation Dice)
 docs/                       3-minute demo script and storyboard
-examples/                   recorded transcripts, reports, annotated demo transcript
+examples/                   demo cast + terminal capture, transcripts, reports
 data/README.md              how to obtain and lay out the TCIA data
 tests/                      smoke tests (no network, no DICOM)
 ```

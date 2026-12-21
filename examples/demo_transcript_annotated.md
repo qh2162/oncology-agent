@@ -1,15 +1,19 @@
-# Annotated Demo Transcript (not a recording)
+# Annotated Demo Transcript
 
 > **What this is:** a clean, annotated transcript assembled from the real
 > recorded run of 2026-12-21 (`examples/demo_log.txt`,
 > `examples/transcript_LUNG1-001.md`, `examples/transcript_LUNG1-091.md`,
 > `examples/report_LUNG1-001.md`, `examples/report_LUNG1-091.md`), with
 > demo timestamps and narration cues aligned to `docs/demo_script.md`.
-> **It is an annotated transcript, not a terminal recording.** A live
-> asciinema recording attempt on 2026-12-21 hit Gemini HTTP 503, then
-> the free-tier per-minute quota (HTTP 429), so no cast file is shipped;
-> see `docs/demo_storyboard.md` for the exact command to record one
-> later. Console blocks below follow the real `demo.py` output format
+> **Update 2026-12-21:** a real terminal recording is now shipped as
+> `examples/demo.cast` (asciinema; playback:
+> `asciinema play examples/demo.cast`), with a plain-text capture in
+> `examples/demo_terminal_capture.txt`. The recorded run executed the
+> two cases as separate commands with a 75-second pause between them
+> (free-tier rate limit; compressed in playback) and regenerated
+> `examples/transcript_*.md` and `examples/report_*.md`; the numbers
+> below are unchanged. This file remains the annotated narration
+> companion to that recording. Console blocks below follow the real `demo.py` output format
 > (tool-call trace, then final report, then saved-file lines); report
 > bodies are summarized in the annotations rather than reproduced.
 >

@@ -1,0 +1,144 @@
+Terminal capture of the recorded demo run, 2026-12-21
+Author: Qiao Huang (qh2162)
+Recording: examples/demo.cast (asciinema v2, 116x36, idle-time limit 2 s;
+playback: asciinema play examples/demo.cast). The two cases were run as
+separate commands with a 75-second pause between them to stay within the
+Gemini free-tier rate limit; the pause is compressed in playback. The API
+key was supplied via the GEMINI_API_KEY environment variable and does not
+appear in the recording. Research demo on public TCIA NSCLC-Radiomics
+data - not clinical advice.
+
+$ python3 demo.py LUNG1-001
+
+========================================================================
+LUNG1-001: DICOM -> features -> Cox -> Agent report
+========================================================================
+[tool call] load_patient({'patient_id': 'LUNG1-001'})
+[tool result] load_patient: ok (0.0s)
+[tool call] extract_features_from_dicom({'patient_id': 'LUNG1-001'})
+[tool result] extract_features_from_dicom: ok (2.52s)
+[tool call] cox_risk_score({'patient_id': 'LUNG1-001'})
+[tool result] cox_risk_score: ok (0.0s)
+[tool call] cohort_percentile({'patient_id': 'LUNG1-001'})
+[tool result] cohort_percentile: ok (0.0s)
+[tool call] generate_report({'patient_id': 'LUNG1-001'})
+[tool result] generate_report: ok (0.0s)
+
+--- final report ---
+
+# Prognostic Analysis Report: Patient LUNG1-001
+
+## Case Summary
+* **Patient ID:** LUNG1-001
+* **Age:** 78.8 years
+* **Gender:** Male
+* **Histology:** Large cell carcinoma
+* **TNM Stage:** T2, N3, M0 (Overall Stage: IIIb)
+* **Tumor Volume:** 156.32 $\text{cm}^3$ (82.7th percentile of the 422-case cohort; cohort median: 60.76 $\text{cm}^3$)
+* **Maximum Diameter:** 94.73 mm (49.5th percentile; cohort median: 95.72 mm)
+* **Key Radiomics Features:** Intensity entropy 3.43 (34.1st percentile), GLCM contrast 10.80 (78.9th percentile), HU standard deviation 202.86 (73.2nd percentile).
+
+---
+
+## Cox Risk Score Interpretation
+Ridge-Cox proportional hazards models trained on the 422-case cohort (373 events) yield the following risk scores:
+* **Clinical-Only Model (C-index: 0.554):** 
+  * Risk Score: 0.3732
+  * Hazard Ratio vs. Median: 1.447
+  * Cohort Percentile: **98.3rd percentile**
+* **Clinical + Imaging Model (C-index: 0.608):** 
+  * Risk Score: 0.1330
+  * Hazard Ratio vs. Median: 1.159
+  * Cohort Percentile: **75.6th percentile**
+
+---
+
+## What Imaging Adds Over the Clinical-Only Model
+Incorporating quantitative radiomics features into the prognostic model resulted in an **imaging percentile shift of -22.7%** (dropping from the 98.3rd percentile on clinical-only variables down to the 75.6th percentile when incorporating imaging features). This moderates the extreme risk prediction suggested by advanced clinical N-stage (N3) and age alone, highlighting the complementary role of heterogeneity and textural features (e.g., GLCM contrast at the 78.9th percentile) in risk stratification.
+
+---
+
+## Implications for Clinical Trial Design
+* **Stratification:** Using the combined clinical+imaging risk score (C-index 0.608 vs. clinical-only 0.554) provides a more nuanced risk stratification for clinical trial enrichment or stratified randomization.
+* **Sample Size Considerations:** Improved prognostic discrimination via radiomics integration can help reduce residual variance in time-to-event endpoints, though observed C-indices remain modest and rely on assumption-based trial design scenarios.
+
+---
+
+## Limitations
+* **Feature Extraction:** Imaging features were extracted via a custom extraction pipeline rather than standard PyRadiomics configurations.
+* **Discriminative Power:** Cross-validated C-indices (0.554 for clinical, 0.608 for clinical+imaging) indicate modest predictive power. C-index measures rank concordance and is not equivalent to the prognostic-covariate correlation coefficient ($\rho$).
+* **Segmentation QC:** Automated segmentation baselines (if executed) utilize a classical seeded geodesic approach (single seed surrogate) which serves as a QC check (median Dice 0.654 on 20 validation cases) rather than a replacement for expert RTSTRUCT contours.
+* **Research Context:** This analysis is a research demonstration on public TCIA NSCLC-Radiomics data and does not constitute formal clinical advice. Actual patient survival outcomes are withheld and must not be speculated upon.
+
+[saved] examples/transcript_LUNG1-001.md
+[saved] examples/report_LUNG1-001.md
+[withheld outcome, sanity check only] survival=2165d event=1
+[exit code: 0]
+# pause between cases (free-tier rate limit; compressed in playback)
+$ python3 demo.py LUNG1-091
+
+========================================================================
+LUNG1-091: DICOM -> features -> Cox -> Agent report
+========================================================================
+[tool call] load_patient({'patient_id': 'LUNG1-091'})
+[tool result] load_patient: ok (0.0s)
+[tool call] extract_features_from_dicom({'patient_id': 'LUNG1-091'})
+[tool result] extract_features_from_dicom: ok (3.51s)
+[tool call] cox_risk_score({'patient_id': 'LUNG1-091'})
+[tool result] cox_risk_score: ok (0.0s)
+[tool call] cohort_percentile({'patient_id': 'LUNG1-091'})
+[tool result] cohort_percentile: ok (0.0s)
+[tool call] generate_report({'patient_id': 'LUNG1-091'})
+[tool result] generate_report: ok (0.0s)
+
+--- final report ---
+
+# Prognostic Analysis Report: Patient LUNG1-091
+
+## Case Summary
+* **Patient ID:** LUNG1-091
+* **Age / Gender:** 76.4 years, Male
+* **Histology:** NSCLC (not otherwise specified, NOS)
+* **Stage:** T3 N0 M0, Overall Stage IIIa (Clinical N-Stage: 2, M-Stage: 0)
+* **Imaging Characteristics (Extracted Features & Cohort Percentiles vs. $N=422$ NSCLC-Radiomics Cohort):**
+  * **Tumor Volume:** $441.15\text{ cm}^3$ (98.6th percentile; cohort median $60.76\text{ cm}^3$)
+  * **Maximum 3D Diameter:** $139.71\text{ mm}$ (81.3rd percentile; cohort median $95.72\text{ mm}$)
+  * **Mean HU:** $70.27$ (99.1st percentile; cohort median $-25.69$)
+  * **Intensity Entropy:** $2.39$ (3.8th percentile; cohort median $3.78$)
+  * **HU Standard Deviation:** $64.30$ (4.5th percentile; cohort median $158.35$)
+  * **GLCM Contrast:** $2.96$ (5th percentile; cohort median $7.58$)
+  * **GLCM Homogeneity:** $0.71$ (70.9th percentile; cohort median $0.66$)
+
+---
+
+## Cox Risk Score Interpretation
+Ridge-Cox proportional hazards models trained on the 422-case public TCIA cohort yield the following risk stratifications:
+* **Clinical-Only Model:** Risk score = $0.2683$, hazard ratio vs. cohort median = $1.30$, cohort percentile = $90$th. (Cross-validated Harrell’s C-index = $0.554$).
+* **Clinical + Imaging Model:** Risk score = $0.8318$, hazard ratio vs. cohort median = $2.33$, cohort percentile = $100$th. (Cross-validated Harrell’s C-index = $0.608$).
+
+Patient LUNG1-091 exhibits an elevated baseline clinical-only risk profile. When incorporating quantitative imaging features (notably substantial tumor volume and high mean attenuation), the combined risk score places the patient at the top of the cohort distribution (100th percentile), reflecting an estimated hazard ratio of $2.33$ relative to the cohort median.
+
+---
+
+## What Imaging Adds Over the Clinical-Only Model
+* **Model Discrimination:** Adding quantitative imaging features improves the cross-validated Harrell's C-index from $0.554$ (clinical-only) to $0.608$ (clinical + imaging).
+* **Percentile Shift:** The patient's risk ranking shifts upward by $10$ percentiles (from the 90th to the 100th percentile) upon integrating spatial, volumetric, and textural imaging features. This captures high-risk morphological features—such as exceptionally large tumor volume ($441.15\text{ cm}^3$)—that standard TNM staging and clinical descriptors do not fully quantify.
+
+---
+
+## Implications for Clinical Trial Design
+* **Stratification:** Patients with high clinical+imaging risk scores (such as LUNG1-091 at the 100th cohort percentile with a hazard ratio of $2.33$) represent a high-risk subgroup that may benefit from stratified randomization in clinical trials evaluating treatment intensification or novel systemic therapies.
+* **Statistical Efficiency:** Integrating quantitative imaging covariates into risk-stratified trial designs can help account for baseline prognostic heterogeneity. Note that C-index values do not equal direct correlation coefficients ($\rho$), and sample-size savings depend on specific statistical power assumptions and trial design scenarios.
+
+---
+
+## Limitations
+* **Feature Extraction:** Imaging features are derived from a custom extraction pipeline and are not strict PyRadiomics-standard implementations.
+* **Discriminative Power:** The cross-validated C-index for the clinical+imaging model is modest ($0.608$). Prognostic models of this type explain a portion of cohort-level variance but cannot deterministically predict individual outcomes.
+* **Segmentation Quality:** Automatic tumor segmentation was performed using a classical seeded geodesic baseline (single seed point), achieving a median Dice coefficient of $0.654$ in evaluation; this serves as an automated surrogate and does not replace expert manual clinical contours.
+* **Scope:** This analysis is a research demonstration on public TCIA data and does not constitute clinical advice. Survival outcome data for this patient are withheld from this agent, and no speculation is made regarding actual patient survival.
+
+[saved] examples/transcript_LUNG1-091.md
+[saved] examples/report_LUNG1-091.md
+[withheld outcome, sanity check only] survival=258d event=1
+[exit code: 0]

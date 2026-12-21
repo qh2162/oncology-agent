@@ -28,16 +28,15 @@ view; no slides required.
 - **Trace timing:** `demo.py` prints the tool-call trace when each
   patient's run completes, then the final report and the withheld
   outcome as a sanity check. Plan highlights accordingly.
-- **Recording (not yet shipped):** a live asciinema attempt on
-  2026-12-21 hit Gemini HTTP 503, then the free-tier per-minute quota
-  (HTTP 429); recording was deferred rather than retried against the
-  rate limit, and no cast file is included. To record later, outside a
-  quota window: `asciinema rec -i 2 --cols 116 --rows 36 -t "Oncology
-  Imaging Prognostic-Covariate Agent demo (LUNG1-001, LUNG1-091)"
-  examples/demo.cast`, then run the demo command inside the recorded
-  shell (use `--out-dir` to a temp directory if the committed
-  `examples/` artifacts must not be overwritten). Playback:
-  `asciinema play examples/demo.cast`.
+- **Recording (shipped 2026-12-21):** `examples/demo.cast` is a real
+  asciinema recording (116x36, idle-time limit 2 s) of both cases run
+  end-to-end, exit code 0. The cases were run as separate commands
+  (`python3 demo.py LUNG1-001`, then `python3 demo.py LUNG1-091`) with a
+  75-second pause between them to stay within the Gemini free-tier rate
+  limit; earlier same-day attempts running both cases back-to-back hit
+  Gemini HTTP 503 on the second case. The pause is compressed in
+  playback. Playback: `asciinema play examples/demo.cast`. Plain-text
+  capture: `examples/demo_terminal_capture.txt`.
 - **Fallback:** if network/API fails, do not debug live — walk
   `examples/demo_transcript_annotated.md` with `examples/demo_log.txt`
   and the saved reports. See "Fallback" in `docs/demo_script.md`.
