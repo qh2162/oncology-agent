@@ -1,0 +1,14 @@
+# Data (download from TCIA; never commit patient DICOM)
+data/dicom/
+data/*.csv
+*.dcm
+
+# Secrets
+.env
+*.key
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/

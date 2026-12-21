@@ -1,0 +1,482 @@
+{
+  "generated_at": "2026-12-21",
+  "question": "Can prespecified domain adaptation recover an imaging benefit externally?",
+  "cohorts": {
+    "internal": {
+      "n": 422,
+      "events": 373
+    },
+    "external": {
+      "n": 144,
+      "events": 51
+    }
+  },
+  "shift_diagnostics": {
+    "domain_classifier_auc_imaging": 0.9863744075829384,
+    "top_psi_features": [
+      {
+        "feature": "fo_uniformity",
+        "block": "imaging",
+        "internal_median": 0.12023175138802736,
+        "external_median": 0.03140128493202195,
+        "smd": -1.549878718936567,
+        "psi": 3.9531314382614466,
+        "ks": 0.7037256450763559,
+        "pct_external_outside_internal_1_99": 8.333333333333332,
+        "pct_external_outside_internal_5_95": 39.58333333333333
+      },
+      {
+        "feature": "fo_p25",
+        "block": "imaging",
+        "internal_median": -24.5,
+        "external_median": -583.0,
+        "smd": -2.0114927055064458,
+        "psi": 3.838331313174127,
+        "ks": 0.6693325434439179,
+        "pct_external_outside_internal_1_99": 43.05555555555556,
+        "pct_external_outside_internal_5_95": 67.36111111111111
+      },
+      {
+        "feature": "fo_entropy",
+        "block": "imaging",
+        "internal_median": 3.7841887725810794,
+        "external_median": 5.334735371447211,
+        "smd": 1.7348205295025594,
+        "psi": 3.644140472994801,
+        "ks": 0.6710439705107951,
+        "pct_external_outside_internal_1_99": 6.944444444444445,
+        "pct_external_outside_internal_5_95": 26.38888888888889
+      },
+      {
+        "feature": "fo_frac_soft",
+        "block": "imaging",
+        "internal_median": 0.39278035919345533,
+        "external_median": 0.10863254165061989,
+        "smd": -1.8507906024632386,
+        "psi": 3.5979078819550576,
+        "ks": 0.6725908372827805,
+        "pct_external_outside_internal_1_99": 24.305555555555554,
+        "pct_external_outside_internal_5_95": 56.94444444444444
+      },
+      {
+        "feature": "fo_p10",
+        "block": "imaging",
+        "internal_median": -181.0,
+        "external_median": -768.85,
+        "smd": -2.040689005523476,
+        "psi": 3.5484832566999023,
+        "ks": 0.6765402843601895,
+        "pct_external_outside_internal_1_99": 31.944444444444443,
+        "pct_external_outside_internal_5_95": 69.44444444444444
+      },
+      {
+        "feature": "fo_rms",
+        "block": "imaging",
+        "internal_median": 161.43427197510732,
+        "external_median": 441.9385187331851,
+        "smd": 2.0134383855832247,
+        "psi": 3.514373171165758,
+        "ks": 0.6810163243812533,
+        "pct_external_outside_internal_1_99": 43.75,
+        "pct_external_outside_internal_5_95": 68.05555555555556
+      },
+      {
+        "feature": "fo_iqr",
+        "block": "imaging",
+        "internal_median": 76.5,
+        "external_median": 487.5,
+        "smd": 1.8785858012624808,
+        "psi": 3.491980903264978,
+        "ks": 0.6952343338599263,
+        "pct_external_outside_internal_1_99": 25.0,
+        "pct_external_outside_internal_5_95": 56.25
+      },
+      {
+        "feature": "fo_p5",
+        "block": "imaging",
+        "internal_median": -392.5,
+        "external_median": -835.0,
+        "smd": -1.8377477972922802,
+        "psi": 3.4050389923942044,
+        "ks": 0.6770997893628226,
+        "pct_external_outside_internal_1_99": 14.583333333333334,
+        "pct_external_outside_internal_5_95": 58.333333333333336
+      },
+      {
+        "feature": "fo_kurtosis",
+        "block": "imaging",
+        "internal_median": 11.412674903869629,
+        "external_median": 2.1361130475997925,
+        "smd": -0.8971265859723224,
+        "psi": 3.28848515610236,
+        "ks": 0.6612361769352291,
+        "pct_external_outside_internal_1_99": 5.555555555555555,
+        "pct_external_outside_internal_5_95": 50.0
+      },
+      {
+        "feature": "fo_std",
+        "block": "imaging",
+        "internal_median": 158.3449935913086,
+        "external_median": 303.0499267578125,
+        "smd": 1.7987532288858588,
+        "psi": 3.2263781086471024,
+        "ks": 0.640337019483939,
+        "pct_external_outside_internal_1_99": 27.083333333333332,
+        "pct_external_outside_internal_5_95": 57.638888888888886
+      },
+      {
+        "feature": "fo_var",
+        "block": "imaging",
+        "internal_median": 25073.16015625,
+        "external_median": 91842.6015625,
+        "smd": 1.6963160869162663,
+        "psi": 3.2263781086471024,
+        "ks": 0.640337019483939,
+        "pct_external_outside_internal_1_99": 27.083333333333332,
+        "pct_external_outside_internal_5_95": 57.638888888888886
+      },
+      {
+        "feature": "fo_frac_airlike",
+        "block": "imaging",
+        "internal_median": 0.14865569427941,
+        "external_median": 0.5420724509369927,
+        "smd": 1.7382110354314368,
+        "psi": 3.1653626490419584,
+        "ks": 0.664757767245919,
+        "pct_external_outside_internal_1_99": 27.083333333333332,
+        "pct_external_outside_internal_5_95": 47.22222222222222
+      },
+      {
+        "feature": "fo_skewness",
+        "block": "imaging",
+        "internal_median": -2.402974009513855,
+        "external_median": -0.3078549802303314,
+        "smd": 1.4243843488398054,
+        "psi": 3.0616713462260305,
+        "ks": 0.6116377040547657,
+        "pct_external_outside_internal_1_99": 0.0,
+        "pct_external_outside_internal_5_95": 42.36111111111111
+      },
+      {
+        "feature": "fo_mean",
+        "block": "imaging",
+        "internal_median": -25.686996459960938,
+        "external_median": -291.80670166015625,
+        "smd": -1.7288657851309785,
+        "psi": 2.819672093745355,
+        "ks": 0.6456358609794629,
+        "pct_external_outside_internal_1_99": 35.41666666666667,
+        "pct_external_outside_internal_5_95": 59.72222222222222
+      },
+      {
+        "feature": "shape_max_diameter_mm",
+        "block": "imaging",
+        "internal_median": 95.72456249999999,
+        "external_median": 40.273430000000005,
+        "smd": -1.4213000362244568,
+        "psi": 2.6562486546168316,
+        "ks": 0.5642443391258557,
+        "pct_external_outside_internal_1_99": 8.333333333333332,
+        "pct_external_outside_internal_5_95": 26.38888888888889
+      }
+    ],
+    "median_psi_imaging": 1.4823184494625483,
+    "median_psi_clinical": 0.12812764115917344,
+    "n_imaging_psi_gt_0.25": 42,
+    "n_imaging_psi_gt_0.1": 46,
+    "full_table": "external-validation/output/shift_diagnostics.csv"
+  },
+  "strategies_external_c_index": {
+    "locked_clinical_baseline": {
+      "c_index": 0.6595538312318138,
+      "ci95": [
+        0.5765743803693097,
+        0.7342195142647537
+      ],
+      "delta_vs_baseline": 0.0,
+      "delta_ci95": [
+        0.0,
+        0.0
+      ],
+      "frac_boot_delta_le_zero": 1.0
+    },
+    "locked_combined": {
+      "c_index": 0.6368574199806013,
+      "ci95": [
+        0.557213013472623,
+        0.717285460375014
+      ],
+      "delta_vs_baseline": -0.022696411251212467,
+      "delta_ci95": [
+        -0.11634912620079549,
+        0.07318389284082559
+      ],
+      "frac_boot_delta_le_zero": 0.684
+    },
+    "B_quantile_harmonization_fold_est": {
+      "c_index": 0.6271580989330747,
+      "ci95": [
+        0.5461896249581217,
+        0.7066336544334018
+      ],
+      "delta_vs_baseline": -0.032395732298739044,
+      "delta_ci95": [
+        -0.12649232791578274,
+        0.06103332545523835
+      ],
+      "frac_boot_delta_le_zero": 0.759
+    },
+    "B2_quantile_full_cohort_transductive": {
+      "c_index": 0.6281280310378273,
+      "ci95": [
+        0.5484868583599627,
+        0.7069437266670401
+      ],
+      "delta_vs_baseline": -0.03142580019398644,
+      "delta_ci95": [
+        -0.12429564574637034,
+        0.06265078073085885
+      ],
+      "frac_boot_delta_le_zero": 0.75
+    },
+    "C1_winsor_5_95": {
+      "c_index": 0.6267701260911737,
+      "ci95": [
+        0.5424267092112812,
+        0.7066778244167026
+      ],
+      "delta_vs_baseline": -0.03278370514064011,
+      "delta_ci95": [
+        -0.1269992043059572,
+        0.06401388775543086
+      ],
+      "frac_boot_delta_le_zero": 0.7675
+    },
+    "C2_winsor_10_90": {
+      "c_index": 0.6312318137730358,
+      "ci95": [
+        0.5489357071942854,
+        0.7109740848595308
+      ],
+      "delta_vs_baseline": -0.028322017458777937,
+      "delta_ci95": [
+        -0.11726821372796492,
+        0.06628576798671584
+      ],
+      "frac_boot_delta_le_zero": 0.746
+    },
+    "D1_refit_imaging_offset_clinical": {
+      "c_index": 0.6514064015518913,
+      "ci95": [
+        0.5669910776181397,
+        0.7298972243730907
+      ],
+      "delta_vs_baseline": -0.008147429679922435,
+      "delta_ci95": [
+        -0.05982873144303606,
+        0.04244597249662426
+      ],
+      "frac_boot_delta_le_zero": 0.647
+    },
+    "D2_prior_centered_refit": {
+      "c_index": 0.6599418040737148,
+      "ci95": [
+        0.5783349583791136,
+        0.7361779195470848
+      ],
+      "delta_vs_baseline": 0.00038797284190106307,
+      "delta_ci95": [
+        -0.07090970080164517,
+        0.07394617100609807
+      ],
+      "frac_boot_delta_le_zero": 0.5245
+    },
+    "D3_refit_clinical_only": {
+      "c_index": 0.6849660523763337,
+      "ci95": [
+        0.6075149961292603,
+        0.7572348206741946
+      ],
+      "delta_vs_baseline": 0.02541222114451991,
+      "delta_ci95": [
+        -0.03030767704476844,
+        0.08765355940469954
+      ],
+      "frac_boot_delta_le_zero": 0.1915
+    },
+    "D3_refit_imaging_only": {
+      "c_index": 0.5971871968962172,
+      "ci95": [
+        0.5167404862044876,
+        0.6742664261288362
+      ],
+      "delta_vs_baseline": -0.06236663433559653,
+      "delta_ci95": [
+        -0.15866021457032906,
+        0.02801111766796162
+      ],
+      "frac_boot_delta_le_zero": 0.9075
+    },
+    "D3_refit_combined": {
+      "c_index": 0.6439379243452958,
+      "ci95": [
+        0.5628412674623395,
+        0.7190370141704436
+      ],
+      "delta_vs_baseline": -0.015615906886517927,
+      "delta_ci95": [
+        -0.09016431704505741,
+        0.053730527216297244
+      ],
+      "frac_boot_delta_le_zero": 0.67
+    },
+    "E1_pooled_cohort_indicator": {
+      "c_index": 0.6266731328806984,
+      "ci95": [
+        0.5420877932405179,
+        0.7038133727959263
+      ],
+      "delta_vs_baseline": -0.0328806983511154,
+      "delta_ci95": [
+        -0.1196133757908218,
+        0.05498836932030014
+      ],
+      "frac_boot_delta_le_zero": 0.7785
+    },
+    "E2_pooled_no_indicator": {
+      "c_index": 0.6080504364694471,
+      "ci95": [
+        0.5302528692434726,
+        0.6835484306260464
+      ],
+      "delta_vs_baseline": -0.05150339476236665,
+      "delta_ci95": [
+        -0.14883217180711594,
+        0.03854269152684645
+      ],
+      "frac_boot_delta_le_zero": 0.8635
+    }
+  },
+  "repeat_cv_info": {
+    "B_quantile_harmonization_fold_est": {
+      "repeat_mean_c": 0.6267022308438409,
+      "repeat_sd_c": 0.0025114154746545612,
+      "repeats": 20
+    },
+    "D1_refit_imaging_offset_clinical": {
+      "repeat_mean_c": 0.6477788554801164,
+      "repeat_sd_c": 0.027689601461983314,
+      "repeats": 10
+    },
+    "D2_prior_centered_refit": {
+      "repeat_mean_c": 0.6554995150339475,
+      "repeat_sd_c": 0.01790626483483241,
+      "repeats": 10
+    },
+    "D3_refit_clinical_only": {
+      "repeat_mean_c": 0.6709796314258002,
+      "repeat_sd_c": 0.009205649854762112,
+      "repeats": 10
+    },
+    "D3_refit_imaging_only": {
+      "repeat_mean_c": 0.5802521823472356,
+      "repeat_sd_c": 0.030279810429553758,
+      "repeats": 10
+    },
+    "D3_refit_combined": {
+      "repeat_mean_c": 0.6213385063045587,
+      "repeat_sd_c": 0.020807147446657553,
+      "repeats": 10
+    },
+    "E1_pooled_cohort_indicator": {
+      "repeat_mean_c": 0.6198642095053346,
+      "repeat_sd_c": 0.01774105720788196,
+      "repeats": 10,
+      "internal_subset_mean_c": 0.5961817549553727
+    },
+    "E2_pooled_no_indicator": {
+      "repeat_mean_c": 0.5994568380213384,
+      "repeat_sd_c": 0.02116078791954007,
+      "repeats": 10,
+      "internal_subset_mean_c": 0.5994795409760056
+    }
+  },
+  "A_recalibration": {
+    "combined": {
+      "fold_alphas": [
+        1.8793952543833048,
+        2.024911015923636,
+        2.009433306139672,
+        1.7307186771016776,
+        1.6659941754218806
+      ],
+      "alpha_mean": 1.8620904857940341,
+      "c_index_locked": 0.6368574199806013,
+      "c_index_recalibrated_oof": 0.6298739088263822,
+      "horizons": {
+        "730": {
+          "observed_event_prob_km": 0.2052324366188486,
+          "mean_pred_event_locked": 0.55063054168183,
+          "mean_pred_event_recalibrated_oof": 0.20304183731408174,
+          "brier_ipcw_locked_mean_fold": 0.29929627465800807,
+          "brier_ipcw_recalibrated_mean_fold": 0.17108444123968136
+        },
+        "1825": {
+          "observed_event_prob_km": 0.3809383400827703,
+          "mean_pred_event_locked": 0.7634307406074401,
+          "mean_pred_event_recalibrated_oof": 0.3806646380678624,
+          "brier_ipcw_locked_mean_fold": 0.5539193827366033,
+          "brier_ipcw_recalibrated_mean_fold": 0.33668329269206876
+        }
+      },
+      "calibration_slope_oof": 0.9584714169705592,
+      "calibration_slope_locked": 1.8575392590238395
+    },
+    "clinical": {
+      "fold_alphas": [
+        3.5225361059260036,
+        3.0772332361391674,
+        3.6863716013536574,
+        3.1456735361599013,
+        3.364093286562244
+      ],
+      "alpha_mean": 3.359181553228195,
+      "c_index_locked": 0.6595538312318138,
+      "c_index_recalibrated_oof": 0.6572259941804074,
+      "horizons": {
+        "730": {
+          "observed_event_prob_km": 0.2052324366188486,
+          "mean_pred_event_locked": 0.5738614702807359,
+          "mean_pred_event_recalibrated_oof": 0.2049421139162449,
+          "brier_ipcw_locked_mean_fold": 0.31391933635970043,
+          "brier_ipcw_recalibrated_mean_fold": 0.15661898127127835
+        },
+        "1825": {
+          "observed_event_prob_km": 0.3809383400827703,
+          "mean_pred_event_locked": 0.7829574365394091,
+          "mean_pred_event_recalibrated_oof": 0.3792300433877122,
+          "brier_ipcw_locked_mean_fold": 0.578218858476151,
+          "brier_ipcw_recalibrated_mean_fold": 0.31155461455945554
+        }
+      },
+      "calibration_slope_oof": 0.96519011533715,
+      "calibration_slope_locked": 3.3735390786763357
+    }
+  },
+  "E3_loco_reverse_train_external_test_internal": {
+    "clinical": {
+      "lambda": 10.0,
+      "internal_c_index": 0.5636953749855106
+    },
+    "combined": {
+      "lambda": 100.0,
+      "internal_c_index": 0.5609365944128898
+    }
+  },
+  "notes": [
+    "Bootstrap CIs are patient-level, paired vs locked clinical baseline; for CV strategies they are conditional on OOF predictions and exclude training variability (repeat SD reported separately).",
+    "Rank-averaged scores across CV repeats are used for bootstrap of CV strategies; repeat_mean_c is the primary CV estimate.",
+    "Recalibration cannot change C-index under a positive slope; calibration metrics are its endpoint.",
+    "All prespecified strategies reported; none selected post hoc."
+  ]
+}

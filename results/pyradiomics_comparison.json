@@ -1,0 +1,275 @@
+{
+  "generated_at": "2026-12-21T12:44:10-08:00",
+  "features_file": "pyradiomics_features.csv",
+  "n_analyzed": 422,
+  "n_events": 373,
+  "n_censored": 49,
+  "patients_missing_vs_custom_cohort": [],
+  "row_order": "reordered to features_merged_clinical.csv PatientID sequence so CV folds match the custom-feature run exactly",
+  "n_pyradiomics_features": 107,
+  "pyradiomics_feature_columns": [
+    "original_shape_Elongation",
+    "original_shape_Flatness",
+    "original_shape_LeastAxisLength",
+    "original_shape_MajorAxisLength",
+    "original_shape_Maximum2DDiameterColumn",
+    "original_shape_Maximum2DDiameterRow",
+    "original_shape_Maximum2DDiameterSlice",
+    "original_shape_Maximum3DDiameter",
+    "original_shape_MeshVolume",
+    "original_shape_MinorAxisLength",
+    "original_shape_Sphericity",
+    "original_shape_SurfaceArea",
+    "original_shape_SurfaceVolumeRatio",
+    "original_shape_VoxelVolume",
+    "original_firstorder_10Percentile",
+    "original_firstorder_90Percentile",
+    "original_firstorder_Energy",
+    "original_firstorder_Entropy",
+    "original_firstorder_InterquartileRange",
+    "original_firstorder_Kurtosis",
+    "original_firstorder_Maximum",
+    "original_firstorder_MeanAbsoluteDeviation",
+    "original_firstorder_Mean",
+    "original_firstorder_Median",
+    "original_firstorder_Minimum",
+    "original_firstorder_Range",
+    "original_firstorder_RobustMeanAbsoluteDeviation",
+    "original_firstorder_RootMeanSquared",
+    "original_firstorder_Skewness",
+    "original_firstorder_TotalEnergy",
+    "original_firstorder_Uniformity",
+    "original_firstorder_Variance",
+    "original_glcm_Autocorrelation",
+    "original_glcm_ClusterProminence",
+    "original_glcm_ClusterShade",
+    "original_glcm_ClusterTendency",
+    "original_glcm_Contrast",
+    "original_glcm_Correlation",
+    "original_glcm_DifferenceAverage",
+    "original_glcm_DifferenceEntropy",
+    "original_glcm_DifferenceVariance",
+    "original_glcm_Id",
+    "original_glcm_Idm",
+    "original_glcm_Idmn",
+    "original_glcm_Idn",
+    "original_glcm_Imc1",
+    "original_glcm_Imc2",
+    "original_glcm_InverseVariance",
+    "original_glcm_JointAverage",
+    "original_glcm_JointEnergy",
+    "original_glcm_JointEntropy",
+    "original_glcm_MCC",
+    "original_glcm_MaximumProbability",
+    "original_glcm_SumAverage",
+    "original_glcm_SumEntropy",
+    "original_glcm_SumSquares",
+    "original_gldm_DependenceEntropy",
+    "original_gldm_DependenceNonUniformity",
+    "original_gldm_DependenceNonUniformityNormalized",
+    "original_gldm_DependenceVariance",
+    "original_gldm_GrayLevelNonUniformity",
+    "original_gldm_GrayLevelVariance",
+    "original_gldm_HighGrayLevelEmphasis",
+    "original_gldm_LargeDependenceEmphasis",
+    "original_gldm_LargeDependenceHighGrayLevelEmphasis",
+    "original_gldm_LargeDependenceLowGrayLevelEmphasis",
+    "original_gldm_LowGrayLevelEmphasis",
+    "original_gldm_SmallDependenceEmphasis",
+    "original_gldm_SmallDependenceHighGrayLevelEmphasis",
+    "original_gldm_SmallDependenceLowGrayLevelEmphasis",
+    "original_glrlm_GrayLevelNonUniformity",
+    "original_glrlm_GrayLevelNonUniformityNormalized",
+    "original_glrlm_GrayLevelVariance",
+    "original_glrlm_HighGrayLevelRunEmphasis",
+    "original_glrlm_LongRunEmphasis",
+    "original_glrlm_LongRunHighGrayLevelEmphasis",
+    "original_glrlm_LongRunLowGrayLevelEmphasis",
+    "original_glrlm_LowGrayLevelRunEmphasis",
+    "original_glrlm_RunEntropy",
+    "original_glrlm_RunLengthNonUniformity",
+    "original_glrlm_RunLengthNonUniformityNormalized",
+    "original_glrlm_RunPercentage",
+    "original_glrlm_RunVariance",
+    "original_glrlm_ShortRunEmphasis",
+    "original_glrlm_ShortRunHighGrayLevelEmphasis",
+    "original_glrlm_ShortRunLowGrayLevelEmphasis",
+    "original_glszm_GrayLevelNonUniformity",
+    "original_glszm_GrayLevelNonUniformityNormalized",
+    "original_glszm_GrayLevelVariance",
+    "original_glszm_HighGrayLevelZoneEmphasis",
+    "original_glszm_LargeAreaEmphasis",
+    "original_glszm_LargeAreaHighGrayLevelEmphasis",
+    "original_glszm_LargeAreaLowGrayLevelEmphasis",
+    "original_glszm_LowGrayLevelZoneEmphasis",
+    "original_glszm_SizeZoneNonUniformity",
+    "original_glszm_SizeZoneNonUniformityNormalized",
+    "original_glszm_SmallAreaEmphasis",
+    "original_glszm_SmallAreaHighGrayLevelEmphasis",
+    "original_glszm_SmallAreaLowGrayLevelEmphasis",
+    "original_glszm_ZoneEntropy",
+    "original_glszm_ZonePercentage",
+    "original_glszm_ZoneVariance",
+    "original_ngtdm_Busyness",
+    "original_ngtdm_Coarseness",
+    "original_ngtdm_Complexity",
+    "original_ngtdm_Contrast",
+    "original_ngtdm_Strength"
+  ],
+  "all_nan_features_dropped": [],
+  "cv": {
+    "outer_folds": 5,
+    "seed": 42,
+    "inner_folds_for_lambda": 5,
+    "inner_seed": 123,
+    "lambda_grid": [
+      0.1,
+      1.0,
+      10.0,
+      100.0,
+      1000.0
+    ],
+    "stratified_on": "deadstatus.event",
+    "protocol": "identical to scripts/model_survival.py (imported, not re-implemented)"
+  },
+  "models": {
+    "imaging_pyradiomics": {
+      "fold_c_index": [
+        0.6118,
+        0.5802,
+        0.6265,
+        0.6014,
+        0.5936
+      ],
+      "cv_c_index_mean": 0.6027,
+      "cv_c_index_sd": 0.0176,
+      "pooled_oof_c_index": 0.5984,
+      "selected_lambda_per_fold": [
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0
+      ],
+      "n_features": 107
+    },
+    "clinical_plus_imaging_pyradiomics": {
+      "fold_c_index": [
+        0.619,
+        0.5871,
+        0.6288,
+        0.5999,
+        0.6046
+      ],
+      "cv_c_index_mean": 0.6079,
+      "cv_c_index_sd": 0.0163,
+      "pooled_oof_c_index": 0.6051,
+      "selected_lambda_per_fold": [
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0
+      ],
+      "n_features": 112
+    }
+  },
+  "custom_feature_baseline": {
+    "clinical_cv_c_index_mean": 0.5539,
+    "imaging_cv_c_index_mean": 0.5974,
+    "imaging_pooled_oof_c_index": 0.5971,
+    "imaging_fold_c_index": [
+      0.6156,
+      0.55,
+      0.6103,
+      0.5843,
+      0.6269
+    ],
+    "clinical_plus_imaging_cv_c_index_mean": 0.6076,
+    "clinical_plus_imaging_pooled_oof_c_index": 0.6064,
+    "clinical_plus_imaging_fold_c_index": [
+      0.6179,
+      0.5644,
+      0.6257,
+      0.5946,
+      0.6354
+    ],
+    "n_custom_imaging_features": 46
+  },
+  "comparison_vs_custom": {
+    "imaging": {
+      "paired_fold_differences": [
+        -0.0038,
+        0.0302,
+        0.0162,
+        0.0171,
+        -0.0333
+      ],
+      "paired_mean_difference": 0.0053,
+      "paired_sd_difference": 0.0248
+    },
+    "clinical_plus_imaging": {
+      "paired_fold_differences": [
+        0.0011,
+        0.0227,
+        0.0031,
+        0.0053,
+        -0.0308
+      ],
+      "paired_mean_difference": 0.0003,
+      "paired_sd_difference": 0.0194
+    }
+  },
+  "sensitivity_extended_lambda_grid": {
+    "lambda_grid": [
+      0.1,
+      1.0,
+      10.0,
+      100.0,
+      1000.0,
+      10000.0,
+      100000.0
+    ],
+    "models": {
+      "imaging_pyradiomics": {
+        "fold_c_index": [
+          0.6118,
+          0.5621,
+          0.6265,
+          0.5858,
+          0.5936
+        ],
+        "cv_c_index_mean": 0.596,
+        "cv_c_index_sd": 0.0247,
+        "pooled_oof_c_index": 0.5946,
+        "selected_lambda_per_fold": [
+          1000.0,
+          10000.0,
+          1000.0,
+          10000.0,
+          1000.0
+        ]
+      },
+      "clinical_plus_imaging_pyradiomics": {
+        "fold_c_index": [
+          0.619,
+          0.5604,
+          0.6288,
+          0.5999,
+          0.6046
+        ],
+        "cv_c_index_mean": 0.6025,
+        "cv_c_index_sd": 0.0262,
+        "pooled_oof_c_index": 0.6031,
+        "selected_lambda_per_fold": [
+          1000.0,
+          10000.0,
+          1000.0,
+          1000.0,
+          1000.0
+        ]
+      }
+    },
+    "note": "Supplementary only: primary protocol grid max (1000) was selected in every fold for both custom and PyRadiomics imaging models, so the grid was extended to check whether the comparison is grid-bound. Not used for the headline comparison."
+  }
+}

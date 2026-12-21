@@ -1,0 +1,182 @@
+{
+  "cohort": "TCIA NSCLC Radiogenomics (SEG subset)",
+  "n": 144,
+  "events": 51,
+  "event_rate": 0.3541666666666667,
+  "models": {
+    "clinical": {
+      "c_index": 0.6595538312318138,
+      "ci95": [
+        0.5783778732801168,
+        0.7367650376741518
+      ],
+      "comparable_pairs": 5155,
+      "bootstrap_replicates": 2000,
+      "n_cells_imputed": 0,
+      "n_cells_clipped": 11,
+      "n_cells_total": 720
+    },
+    "clinical_plus_imaging": {
+      "c_index": 0.6368574199806013,
+      "ci95": [
+        0.5509045291524595,
+        0.7222145555332062
+      ],
+      "comparable_pairs": 5155,
+      "bootstrap_replicates": 2000,
+      "n_cells_imputed": 0,
+      "n_cells_clipped": 1286,
+      "n_cells_total": 7344
+    }
+  },
+  "sensitivity_ct_origin": {
+    "clinical": {
+      "c_index": 0.6601693246702107,
+      "n": 144,
+      "comparable_pairs": 5079
+    },
+    "clinical_plus_imaging": {
+      "c_index": 0.6400866312266195,
+      "n": 144,
+      "comparable_pairs": 5079
+    }
+  },
+  "delta_combined_minus_clinical": {
+    "point": -0.022696411251212467,
+    "ci95": [
+      -0.11133787383421044,
+      0.07182961620035463
+    ],
+    "frac_boot_le_zero": 0.6985
+  },
+  "case_mix": {
+    "age_mean": 69.21527777777777,
+    "age_median": 69.0,
+    "male_frac": 0.75,
+    "T_stage_counts": {
+      "0.0": 6,
+      "1.0": 68,
+      "2.0": 49,
+      "3.0": 16,
+      "4.0": 5
+    },
+    "N_stage_counts": {
+      "0.0": 115,
+      "1.0": 12,
+      "2.0": 17
+    },
+    "M1_frac": 0.027777777777777776,
+    "histology_counts": {
+      "Adenocarcinoma": 112,
+      "Squamous cell carcinoma": 29,
+      "NSCLC NOS (not otherwise specified)": 3
+    },
+    "affiliation_counts": {
+      "VA": 87,
+      "Stanford": 57
+    },
+    "median_followup_days_all": 1357.5,
+    "median_time_dead_days": 600.0,
+    "median_censor_days_alive": 1770.0,
+    "tumor_volume_cm3_median": 8.132838134765624,
+    "tumor_volume_cm3_iqr": [
+      3.5014612263422387,
+      25.33408510684967
+    ],
+    "fo_p50_median": -204.0
+  },
+  "generated_at": "2026-12-21T20:22:14.169334+00:00",
+  "training_reference": {
+    "cohort": "TCIA NSCLC-Radiomics (Lung1)",
+    "n": 422,
+    "events": 373,
+    "cv_c_index": {
+      "clinical": 0.554,
+      "imaging_only_cv_only_not_locked": 0.597,
+      "clinical_plus_imaging": 0.608
+    },
+    "locked_model_file": "models/cox_models.json",
+    "refitting": "none; training preprocessor statistics and beta applied unchanged"
+  },
+  "cohort_selection": {
+    "chosen": "TCIA NSCLC Radiogenomics, all 144 of 211 patients with DICOM SEG tumor segmentation (CC BY 3.0, no application/login)",
+    "candidates_checked_via_nbia_api": [
+      {
+        "collection": "NSCLC Radiogenomics",
+        "patients": 211,
+        "modalities": {
+          "CT": 727,
+          "PT": 480,
+          "SEG": 144
+        },
+        "patients_ct_plus_seg": 144,
+        "survival": "yes, clinical CSV",
+        "verdict": "chosen"
+      },
+      {
+        "collection": "NSCLC-Radiomics-Genomics (Aerts Lung3)",
+        "patients": 89,
+        "modalities": {
+          "CT": 89
+        },
+        "patients_ct_plus_seg": 0,
+        "survival": "yes",
+        "verdict": "rejected: no segmentation"
+      },
+      {
+        "collection": "NSCLC-Radiomics-Interobserver1",
+        "patients": 22,
+        "modalities": {
+          "CT": 22,
+          "RTSTRUCT": 21,
+          "SEG": 21
+        },
+        "verdict": "rejected: too small and drawn from the training cohort population"
+      },
+      {
+        "collection": "ACRIN-NSCLC-FDG-PET",
+        "patients": 242,
+        "patients_ct_plus_seg": 0,
+        "verdict": "rejected: no segmentation"
+      },
+      {
+        "collection": "Anti-PD-1_Lung",
+        "patients": 46,
+        "patients_ct_plus_seg": 0,
+        "verdict": "rejected: no segmentation"
+      },
+      {
+        "collection": "Lung-PET-CT-Dx",
+        "patients": 355,
+        "patients_ct_plus_seg": 0,
+        "verdict": "rejected: no segmentation"
+      },
+      {
+        "collection": "4D-Lung",
+        "patients": 20,
+        "patients_ct_plus_rtstruct": 20,
+        "verdict": "rejected: too small, no usable survival endpoint identified"
+      },
+      {
+        "collection": "TCGA-LUAD / TCGA-LUSC / CPTAC-LSCC",
+        "patients_ct_plus_seg": 0,
+        "verdict": "rejected: no segmentation"
+      },
+      {
+        "collection": "RADCURE (head-and-neck fallback)",
+        "patients": 3346,
+        "verdict": "not used: different disease site and imaging requires signed TCIA Restricted License Agreement / NIH controlled access, i.e. an application"
+      }
+    ]
+  },
+  "methods": {
+    "features": "same custom 46 features and formulas as training extractor; only mask construction differs (DICOM SEG frames mapped to CT slices by ImagePositionPatient z; all segments unioned)",
+    "download": "SEG series plus tumor-bearing CT slices +/-1 slice via NBIA getSingleImage (4,334 slices); feature equivalence vs full-series extraction verified exactly (max abs diff 0.0) on R01-001..003",
+    "clinical_mapping": "age at histological diagnosis; pathological T (Tis=0,T1a/b=1,T2a/b=2,T3=3,T4=4), N0-2, M binary (M1a/b=1), gender_male",
+    "survival_primary": "origin surgery: dead = provided Time to Death (days); alive = Date of Last Known Alive minus (CT date + days CT-to-surgery)",
+    "survival_sensitivity": "origin CT date from dates; C-index changes <=0.003",
+    "c_index": "Harrell, same tie convention as training model_survival.py; 95% CI patient bootstrap, 2000 replicates",
+    "extraction_failures": 0
+  },
+  "interpretation": "Clinical model transports better than its internal CV (0.660 vs 0.554) in this earlier-stage surgical cohort, while adding imaging does not help externally (0.637; delta -0.023, 95% CI -0.111 to 0.072). Imaging feature distributions shift markedly (median tumor volume 8.1 vs 60.8 cm3; median in-mask HU -204 vs +18; 17.5% of combined-model input cells clipped to training 1/99 percentiles), so the internal +0.054 imaging gain does not replicate under this case-mix shift. CI for the delta includes 0: harm is not established, but external benefit is not demonstrated."
+}

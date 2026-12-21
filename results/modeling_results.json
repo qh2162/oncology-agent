@@ -1,0 +1,141 @@
+{
+  "generated_at": "2026-12-21T11:08:21-08:00",
+  "n_rows_in_file": 422,
+  "n_analyzed": 422,
+  "n_events": 373,
+  "n_censored": 49,
+  "expected_final_n": 422,
+  "partial_smoke_test": false,
+  "cv": {
+    "outer_folds": 5,
+    "seed": 42,
+    "inner_folds_for_lambda": 5,
+    "inner_seed": 123,
+    "lambda_grid": [
+      0.1,
+      1.0,
+      10.0,
+      100.0,
+      1000.0
+    ],
+    "stratified_on": "deadstatus.event"
+  },
+  "clinical_missing_counts": {
+    "age": 22,
+    "clinical.T.Stage": 1,
+    "Clinical.N.Stage": 0,
+    "Clinical.M.Stage": 0,
+    "gender": 0
+  },
+  "models": {
+    "clinical": {
+      "fold_c_index": [
+        0.5645,
+        0.5313,
+        0.5222,
+        0.5615,
+        0.5899
+      ],
+      "cv_c_index_mean": 0.5539,
+      "cv_c_index_sd": 0.0273,
+      "pooled_oof_c_index": 0.5496,
+      "selected_lambda_per_fold": [
+        1.0,
+        0.1,
+        0.1,
+        1.0,
+        0.1
+      ],
+      "n_features": 5
+    },
+    "imaging": {
+      "fold_c_index": [
+        0.6156,
+        0.55,
+        0.6103,
+        0.5843,
+        0.6269
+      ],
+      "cv_c_index_mean": 0.5974,
+      "cv_c_index_sd": 0.0307,
+      "pooled_oof_c_index": 0.5971,
+      "selected_lambda_per_fold": [
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0
+      ],
+      "n_features": 46
+    },
+    "clinical_plus_imaging": {
+      "fold_c_index": [
+        0.6179,
+        0.5644,
+        0.6257,
+        0.5946,
+        0.6354
+      ],
+      "cv_c_index_mean": 0.6076,
+      "cv_c_index_sd": 0.0285,
+      "pooled_oof_c_index": 0.6064,
+      "selected_lambda_per_fold": [
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0,
+        1000.0
+      ],
+      "n_features": 51
+    }
+  },
+  "gain_clinical_plus_imaging_vs_clinical": {
+    "mean_cv_c_index_gain": 0.0537,
+    "paired_fold_gain_mean": 0.0537,
+    "paired_fold_gain_sd": 0.0291,
+    "paired_fold_gains": [
+      0.0534,
+      0.0331,
+      0.1035,
+      0.0331,
+      0.0455
+    ]
+  },
+  "sample_size_scenarios_illustrative_only": [
+    {
+      "assumed_rho_clinical": 0.2,
+      "assumed_rho_clinical_plus_imaging": 0.3,
+      "relative_sample_size": 0.948,
+      "approx_saving_pct": 5.2
+    },
+    {
+      "assumed_rho_clinical": 0.3,
+      "assumed_rho_clinical_plus_imaging": 0.4,
+      "relative_sample_size": 0.923,
+      "approx_saving_pct": 7.7
+    },
+    {
+      "assumed_rho_clinical": 0.3,
+      "assumed_rho_clinical_plus_imaging": 0.5,
+      "relative_sample_size": 0.824,
+      "approx_saving_pct": 17.6
+    },
+    {
+      "assumed_rho_clinical": 0.4,
+      "assumed_rho_clinical_plus_imaging": 0.5,
+      "relative_sample_size": 0.893,
+      "approx_saving_pct": 10.7
+    },
+    {
+      "assumed_rho_clinical": 0.4,
+      "assumed_rho_clinical_plus_imaging": 0.6,
+      "relative_sample_size": 0.762,
+      "approx_saving_pct": 23.8
+    }
+  ],
+  "caveats": [
+    "Imaging features are a custom extraction, not PyRadiomics-standard.",
+    "C-index does not determine the prognostic-covariate correlation rho; sample-size rows are assumed-rho scenarios, not estimates derived from the observed C-index gain."
+  ],
+  "input": "TCIA NSCLC-Radiomics features+clinical table (n=422)"
+}

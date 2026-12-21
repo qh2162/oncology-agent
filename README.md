@@ -1,0 +1,236 @@
+# Oncology Imaging Prognostic-Covariate Agent
+
+Author: Qiao Huang (qh2162)
+
+Companions: [medical-vlm-eval](https://github.com/qh2162/medical-vlm-eval)
+(VLM perception vs measured ground truth) and
+[procova-simulation](https://github.com/qh2162/procova-simulation)
+(trial sample-size value of the prognostic score).
+
+An end-to-end research demo: a Gemini function-calling agent drives
+deterministic tools that extract radiomics features live from CT + RTSTRUCT
+DICOM, score the patient with ridge-Cox prognostic models, place the scores
+in cohort context, and produce a structured English report.
+
+**Core idea.** The LLM does not guess risk. A cohort-trained statistical
+model computes it; the agent orchestrates tools and explains the numbers.
+That division — *the Cox model calculates, the agent communicates* — is what
+makes the output usable as a pre-specified prognostic covariate in a
+clinical trial, where a locked, validated method is required and LLM
+intuition is not acceptable.
+
+Data: [TCIA NSCLC-Radiomics](https://doi.org/10.7937/K9/TCIA.2015.PF0M9REI)
+(422 non-small-cell lung cancer patients, CT + RTSTRUCT + survival).
+Research demo on public data. **Not clinical advice.**
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[User: analyze LUNG1-001] --> A[Gemini agent<br/>function calling]
+    A -->|load_patient| T1[Clinical table<br/>outcome withheld]
+    A -->|extract_features_from_dicom| T2[CT + RTSTRUCT DICOM<br/>46 radiomics features]
+    A -->|cox_risk_score| T3[Ridge-Cox models<br/>clinical vs clinical+imaging]
+    A -->|cohort_percentile| T4[422-case cohort<br/>distributions]
+    A -->|segment_tumor_auto optional| T6[Classical seeded segmenter<br/>Dice QC vs RTSTRUCT]
+    A -->|generate_report| T5[Report scaffold<br/>sections + caveats]
+    T1 --> A
+    T2 --> A
+    T3 --> A
+    T4 --> A
+    T5 --> A
+    T6 --> A
+    A --> R[Structured English report]
+```
+
+Tools enforce their own prerequisites and return errors the model can
+recover from. Survival outcomes are never returned to the agent.
+
+## Results (cohort modeling, n=422, 373 events)
+
+Ridge-penalized Cox models, 5-fold cross-validation (lambda by inner CV;
+median imputation, 1/99% clipping, standardization fit on training folds
+only). Full detail: [`results/modeling_results.json`](results/modeling_results.json).
+
+| Model | Features | CV C-index (mean ± sd) | Pooled OOF |
+|---|---|---|---|
+| Clinical only | 5 (age, T, N, M, sex) | 0.554 ± 0.027 | 0.550 |
+| Imaging only | 46 radiomics | 0.597 ± 0.031 | 0.597 |
+| Clinical + imaging | 51 | **0.608 ± 0.029** | 0.606 |
+
+Imaging adds **+0.054** C-index over clinical variables alone
+(paired fold gain +0.054 ± 0.029). C-index 0.5 is chance; 0.608 is a real
+but modest signal, in line with published radiomics signatures (0.60–0.65).
+
+### Why it matters: prognostic covariate adjustment
+
+If a baseline prognostic score correlates with outcome at ρ, adjusting for
+it as a pre-specified covariate scales residual variance by roughly
+(1 − ρ²), so the required trial sample size scales the same way.
+**C-index is not ρ** and does not determine it; the rows below are
+assumption-based scenarios, not estimates derived from the C-index gain.
+
+| Assumed ρ (clinical) | Assumed ρ (clinical+imaging) | Relative sample size | Approx. saving |
+|---|---|---|---|
+| 0.2 | 0.3 | 0.948 | 5.2% |
+| 0.3 | 0.4 | 0.923 | 7.7% |
+| 0.3 | 0.5 | 0.824 | 17.6% |
+| 0.4 | 0.5 | 0.893 | 10.7% |
+| 0.4 | 0.6 | 0.762 | 23.8% |
+
+At oncology-trial per-patient costs, even a 10% saving on a 400-patient
+trial is tens of patients and millions of dollars — the business case for
+imaging-enhanced prognostic covariates (digital-twin-style adjustment),
+within the regulator-recognized covariate-adjustment framework. The
+randomized trial itself stays intact; nothing here replaces a control arm.
+
+### PyRadiomics-standard comparison
+
+The custom 46 features were re-extracted with PyRadiomics 3.0.1
+(Python 3.11; 107 original-image features, binWidth 25 HU, 1 mm isotropic
+resampling) for all 422 patients and modeled with the identical protocol
+(same folds). Standard features perform essentially the same:
+
+| Model | Custom features | PyRadiomics features |
+|---|---|---|
+| Imaging only | 0.597 ± 0.031 | 0.603 ± 0.018 |
+| Clinical + imaging | 0.608 ± 0.029 | 0.608 ± 0.016 |
+
+Gain over clinical-only is +0.054 for both feature sets. The custom
+extraction is therefore not inflating the result. Detail:
+[`results/pyradiomics_comparison.md`](results/pyradiomics_comparison.md).
+Wavelet/LoG filtered features remain untested.
+
+### External validation (locked model, no refitting)
+
+The locked Cox models were applied unchanged to TCIA NSCLC Radiogenomics
+(144 patients with DICOM SEG segmentation, 51 deaths; CC BY 3.0, no
+application). Honest result: **the imaging gain does not replicate in this
+cohort.**
+
+| Model | Internal CV | External (95% CI) |
+|---|---|---|
+| Clinical only | 0.554 | 0.660 (0.578–0.737) |
+| Clinical + imaging | 0.608 | 0.637 (0.551–0.722) |
+| Delta | +0.054 | −0.023 (−0.111 to +0.072) |
+
+Case-mix differs sharply: the external cohort is early-stage surgical
+(N0 115/144, median tumor volume 8.1 cm³) versus the advanced
+radiotherapy training cohort (88% deaths, median volume 60.8 cm³), so many
+imaging inputs fall outside the training range while stage separates
+better. The delta CI includes 0: harm is not established, but benefit is
+not demonstrated externally. Detail:
+[`results/external_validation.md`](results/external_validation.md).
+
+#### Adaptation follow-up (v2)
+
+Prespecified domain-adaptation strategies were then tested without
+leaking test outcomes (adaptation estimated in external training folds
+only; all strategies reported). Shift is extreme: an imaging-only domain
+classifier separates the cohorts at AUC 0.986, and median feature PSI is
+1.48 (imaging) vs 0.13 (clinical). **No strategy beats locked
+clinical-only (0.660) externally**: quantile harmonization 0.627,
+tighter winsorizing 0.627–0.631, imaging refit with locked clinical
+offset 0.648, prior-centered transfer refit 0.655 (a tie), pooled
+training 0.599–0.620; imaging refit within the external cohort reaches
+only 0.580 CV vs 0.671 for clinical refit. Recalibration does fix
+absolute risk (predicted 2-year mortality 0.551 locked vs 0.203
+recalibrated, observed 0.205; calibration slope 1.86 → 0.96) but cannot
+change discrimination. Conclusion: calibration transports after
+recalibration; the imaging discrimination gain does not, because the
+signal itself is weak in this early-stage case-mix. Detail:
+[`results/external_validation.md`](results/external_validation.md) (v2
+section) and
+[`results/external_validation_adaptation.json`](results/external_validation_adaptation.json).
+
+### Contrast cases (see `examples/`)
+
+- **LUNG1-001** (78.7y, stage IIIb): clinical-only percentile 98.3 →
+  clinical+imaging **75.6**. Imaging revises an extreme clinical risk
+  judgment down by 22.7 points. (Withheld outcome: survived 2,165 days.)
+- **LUNG1-091** (76.4y, stage IIIa, tumor 441 cm³): clinical-only 90.0 →
+  clinical+imaging **100** (highest in cohort). Imaging revises risk up.
+  (Withheld outcome: survived 258 days.)
+
+### Automatic segmentation feasibility (classical baseline)
+
+Can the agent segment the tumor itself instead of using the provided
+RTSTRUCT contour, on CPU only? A classical **semi-automatic** baseline
+(seeded geodesic region growing; prior information is exactly one seed
+point inside the tumor, simulating a clinician click) reaches
+**median Dice 0.654 (IQR 0.492-0.718, mean 0.616)** against RTSTRUCT on
+20 cases spanning 0.85-676 cm3, at ~3 s/case, with median absolute
+volume error 25%. Worst cases (Dice 0.25-0.50) are mostly multifocal
+disease (a single seed cannot recover satellite lesions) and leakage
+where tumor broadly contacts mediastinum/chest wall at identical HU.
+Plain HU thresholding + connected components was tried first and fails
+catastrophically (soft tissue is one giant component; Dice <0.2).
+Pretrained learned options were assessed but not run: the in-domain
+nnU-Net (MIC-DKFZ, CV Dice 0.650) was trained on this cohort, so
+evaluating it here would be in-sample; MONAI has no lung-tumor
+segmentation bundle; MedSAM needs per-slice box prompts and is
+GPU-oriented. The segmenter is exposed as the optional agent tool
+`segment_tumor_auto` for QC with fallback to the provided mask;
+radiomics/Cox features still use the provided contour. Detail:
+[`results/segmentation_evaluation.md`](results/segmentation_evaluation.md).
+
+## Quickstart
+
+```bash
+pip install -r requirements.txt
+export GEMINI_API_KEY=<your-api-key>            # your own Gemini API key
+# Download NSCLC-Radiomics from TCIA first; see data/README.md for layout.
+python3 demo.py --data-root /path/to/nsclc-radiomics LUNG1-001 LUNG1-091
+```
+
+Outputs: console tool-call trace, `examples/transcript_<PatientID>.md`
+(full audit record), `examples/report_<PatientID>.md`.
+
+## Repository layout
+
+```
+demo.py                     end-to-end demo entry point
+oncology_agent/
+  agent.py                  function-calling loop + transcript
+  tools.py                  agent tools with prerequisite checks
+  dicom_features.py         live CT+RTSTRUCT radiomics extraction (46 features)
+  segmentation.py           classical seeded tumor segmenter (semi-automatic)
+  cox.py                    ridge-Cox scoring from exported model JSON
+  gemini_client.py          Gemini client (API key from environment)
+  config.py                 data/model path resolution
+models/
+  cox_models.json           trained coefficients + cohort risk distributions
+  cohort_feature_distributions.json
+results/                    modeling, PyRadiomics, external validation, segmentation
+scripts/                    evaluation scripts (e.g. segmentation Dice)
+docs/                       3-minute demo script and storyboard
+examples/                   recorded transcripts, reports, annotated demo transcript
+data/README.md              how to obtain and lay out the TCIA data
+tests/                      smoke tests (no network, no DICOM)
+```
+
+No patient DICOM and no credentials are included in this repository.
+
+## Limitations
+
+- Imaging features in the agent are a **custom extraction** (shape 10,
+  first-order intensity 24, GLCM texture 12 from the GTV mask rasterized
+  from RTSTRUCT contours), shared between cohort training and live
+  extraction. A PyRadiomics-standard re-extraction gives essentially the
+  same C-index (above), but live agent values are not PyRadiomics output.
+- Predictive power is modest (CV C-index 0.608). External validation on an
+  early-stage surgical cohort did **not** replicate the imaging gain
+  (delta −0.023, CI includes 0), and no prespecified domain-adaptation
+  strategy (harmonization, winsorizing, transfer refit, pooling)
+  recovered an external imaging benefit; transportability across
+  case-mix is unproven, and absolute risks require recalibration in a
+  new population (locked 2-year mortality overpredicted ~2.7×). Apparent (in-sample) performance is not quoted as evidence.
+- **C-index ≠ ρ**: sample-size rows are labeled scenarios under assumed
+  correlations, not derived savings.
+- A few CT series in the source data have missing slices; extraction is
+  tolerant, but volume-type features for those cases run slightly low.
+- The classical segmenter is semi-automatic (seed point), median Dice
+  0.654 with worst cases ~0.25 (multifocal disease, soft-tissue
+  leakage); it is a QC/feasibility aid, not a clinical contour, and its
+  masks do not feed the Cox model.
+- Research demo on public data. Not a medical device, not clinical advice.

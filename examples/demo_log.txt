@@ -1,0 +1,49 @@
+$ python3 demo.py LUNG1-001 LUNG1-091
+
+=== LUNG1-001: DICOM -> features -> Cox -> Agent report ===
+[tool call] load_patient({
+  "patient_id": "LUNG1-001"
+})
+[tool call] extract_features_from_dicom({
+  "patient_id": "LUNG1-001"
+})
+[tool call] cox_risk_score({
+  "patient_id": "LUNG1-001"
+})
+[tool call] cohort_percentile({
+  "patient_id": "LUNG1-001"
+})
+[tool call] generate_report({
+  "patient_id": "LUNG1-001"
+})
+[tool result] load_patient: ok (0.0s)
+[tool result] extract_features_from_dicom: ok (2.4s)
+[tool result] cox_risk_score: ok (0.0s) | clinical pct 98.3 -> clinical+imaging pct 75.6
+[tool result] cohort_percentile: ok (0.0s)
+[tool result] generate_report: ok (0.0s)
+[saved] examples/transcript_LUNG1-001.md
+[saved] examples/report_LUNG1-001.md
+
+=== LUNG1-091: DICOM -> features -> Cox -> Agent report ===
+[tool call] load_patient({
+  "patient_id": "LUNG1-091"
+})
+[tool call] extract_features_from_dicom({
+  "patient_id": "LUNG1-091"
+})
+[tool call] cox_risk_score({
+  "patient_id": "LUNG1-091"
+})
+[tool call] cohort_percentile({
+  "patient_id": "LUNG1-091"
+})
+[tool call] generate_report({
+  "patient_id": "LUNG1-091"
+})
+[tool result] load_patient: ok (0.0s)
+[tool result] extract_features_from_dicom: ok (2.39s)
+[tool result] cox_risk_score: ok (0.0s) | clinical pct 90.0 -> clinical+imaging pct 100.0
+[tool result] cohort_percentile: ok (0.0s)
+[tool result] generate_report: ok (0.0s)
+[saved] examples/transcript_LUNG1-091.md
+[saved] examples/report_LUNG1-091.md
