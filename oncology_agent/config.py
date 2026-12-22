@@ -27,6 +27,8 @@ def _first_existing(*candidates: Path) -> Path | None:
 
 @dataclass
 class Paths:
+    """Resolved locations of the local data download and shipped models."""
+
     data_root: Path
     clinical_csv: Path
     series_list_csv: Path
@@ -35,7 +37,9 @@ class Paths:
     cohort_distributions_json: Path
 
     @classmethod
-    def resolve(cls, data_root: str | Path | None = None) -> "Paths":
+    def resolve(cls, data_root: str | Path | None = None) -> Paths:
+        """Resolve paths from an explicit root, $ONCOLOGY_DATA_ROOT,
+        a sibling nsclc-radiomics workspace, or the repo data/ dir."""
         root = None
         if data_root:
             root = Path(data_root).expanduser()

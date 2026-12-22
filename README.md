@@ -1,11 +1,18 @@
 # Oncology Imaging Prognostic-Covariate Agent
 
+[![CI](https://github.com/qh2162/oncology-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/qh2162/oncology-agent/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+
 Author: Qiao Huang (qh2162)
 
-Companions: [medical-vlm-eval](https://github.com/qh2162/medical-vlm-eval)
-(VLM perception vs measured ground truth) and
+Companion repositories:
+[medical-vlm-eval](https://github.com/qh2162/medical-vlm-eval)
+(VLM perception vs measured ground truth),
 [procova-simulation](https://github.com/qh2162/procova-simulation)
-(trial sample-size value of the prognostic score).
+(trial sample-size value of the prognostic score), and
+[medical-vlm-finetune](https://github.com/qh2162/medical-vlm-finetune)
+(medical VLM fine-tuning companion).
 
 Technical overview tying all three projects together:
 [`docs/technical_overview.md`](docs/technical_overview.md).
@@ -26,6 +33,21 @@ Data: [TCIA NSCLC-Radiomics](https://doi.org/10.7937/K9/TCIA.2015.PF0M9REI)
 (422 non-small-cell lung cancer patients, CT + RTSTRUCT + survival).
 Research demo on public data. **Not clinical advice.**
 
+## Contents
+
+- [Architecture](#architecture)
+- [Results (cohort modeling, n=422, 373 events)](#results-cohort-modeling-n422-373-events)
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Reproducibility](#reproducibility)
+- [Demo recording](#demo-recording)
+- [Repository layout](#repository-layout)
+- [Data availability](#data-availability)
+- [Ethics and intended use](#ethics-and-intended-use)
+- [Limitations](#limitations)
+- [Citation](#citation)
+- [License](#license)
+
 ## Architecture
 
 ```mermaid
@@ -45,6 +67,13 @@ flowchart LR
     T6 --> A
     A --> R[Structured English report]
 ```
+
+*Figure 1: Agent architecture. The Gemini function-calling agent
+orchestrates deterministic tools (clinical loading with the outcome
+withheld, live DICOM radiomics extraction, ridge-Cox scoring, cohort
+percentiles, optional segmentation QC, and a report scaffold); the Cox
+model computes the risk numbers and the agent communicates them in a
+structured English report.*
 
 Tools enforce their own prerequisites and return errors the model can
 recover from. Survival outcomes are never returned to the agent.
@@ -177,17 +206,68 @@ GPU-oriented. The segmenter is exposed as the optional agent tool
 radiomics/Cox features still use the provided contour. Detail:
 [`results/segmentation_evaluation.md`](results/segmentation_evaluation.md).
 
-## Quickstart
+## Installation
+
+Requires Python 3.11 or newer.
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/qh2162/oncology-agent.git
+cd oncology-agent
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt        # runtime deps, pinned (see pyproject.toml)
+pip install -r requirements-dev.txt    # optional: pytest + ruff for tests/lint
+```
+
+Verify the install offline (no API key, no data download):
+
+```bash
+./reproduce.sh
+```
+
+## Quickstart
+
+The end-to-end demo additionally needs a local TCIA NSCLC-Radiomics
+download (see [`data/README.md`](data/README.md) for the expected layout)
+and your own Gemini API key:
+
+```bash
 export GEMINI_API_KEY=<your-api-key>            # your own Gemini API key
-# Download NSCLC-Radiomics from TCIA first; see data/README.md for layout.
 python3 demo.py --data-root /path/to/nsclc-radiomics LUNG1-001 LUNG1-091
 ```
 
 Outputs: console tool-call trace, `examples/transcript_<PatientID>.md`
 (full audit record), `examples/report_<PatientID>.md`.
+
+## Reproducibility
+
+- **One command, offline:** `./reproduce.sh` verifies every headline
+  number quoted above against the committed `results/*.json` files,
+  scores a synthetic patient with the locked models in
+  `models/cox_models.json`, checks the tool declarations, runs a
+  synthetic segmentation check (skipped gracefully if scikit-image is
+  absent), and runs the test suite when pytest is installed. It needs
+  no secrets, no network, and no DICOM; the live Gemini demo is skipped
+  with an explanatory message.
+- **Tests and lint:** `python3 -m pytest tests/ -q` and `ruff check .`
+  (configuration in `pyproject.toml`); both run in CI on Python 3.11
+  and 3.12 for every push and pull request.
+- **Pinned environment:** runtime and dev dependencies are pinned to
+  exact versions in `requirements.txt` / `requirements-dev.txt` and
+  mirrored in `pyproject.toml` (numpy 1.26.4, scipy 1.11.4,
+  scikit-image 0.22.0, pydicom 2.4.4; pytest 8.3.4, ruff 0.8.4).
+- **Seeds:** cohort modeling used 5-fold cross-validation with outer
+  seed 42 and inner (lambda-selection) seed 123, stratified on the event
+  indicator; the PyRadiomics comparison reused the identical folds and
+  seeds. External-validation confidence intervals are patient-level
+  bootstrap with 2,000 replicates. Seeds and protocols are recorded in
+  `results/modeling_results.json` and
+  `results/pyradiomics_comparison.json`. The shipped Cox scoring path
+  itself is deterministic (no randomness at inference time).
+- **Scope:** the offline check reproduces the *reported numbers from the
+  committed result files* and the locked-model scoring behavior.
+  Re-deriving the cohort models from raw DICOM requires the TCIA
+  download (see Data availability); patient DICOM is not redistributed
+  here.
 
 ## Demo recording
 
@@ -225,10 +305,45 @@ scripts/                    evaluation scripts (e.g. segmentation Dice)
 docs/                       3-minute demo script and storyboard
 examples/                   demo cast + terminal capture, transcripts, reports
 data/README.md              how to obtain and lay out the TCIA data
-tests/                      smoke tests (no network, no DICOM)
+tests/                      unit + smoke tests (no network, no DICOM)
+scripts/reproduce_offline.py  offline number/behavior verification
+reproduce.sh                one-command offline reproduction
+pyproject.toml              package metadata, pinned deps, ruff/pytest config
+.github/workflows/ci.yml    CI: ruff + pytest + reproduce.sh (Python 3.11/3.12)
 ```
 
 No patient DICOM and no credentials are included in this repository.
+
+## Data availability
+
+No patient data is included in this repository. The training cohort is
+the public TCIA **NSCLC-Radiomics** collection
+(https://doi.org/10.7937/K9/TCIA.2015.PF0M9REI, CC BY-NC 3.0): 422
+patients with CT + RTSTRUCT series and a clinical/survival table; see
+[`data/README.md`](data/README.md) for download and local layout. The
+external-validation cohort is TCIA **NSCLC Radiogenomics** (144 patients
+with DICOM SEG segmentation, CC BY 3.0). Derived artifacts shipped here
+are aggregate/model-level only: locked Cox coefficients and cohort risk
+distributions (`models/`), cohort feature distributions, and summary
+result tables (`results/`). Example transcripts/reports under
+`examples/` show model outputs for two public-cohort cases.
+
+## Ethics and intended use
+
+- Research demonstration on public, de-identified data. **Not a medical
+  device and not clinical advice**; outputs must not be used for
+  diagnosis, prognosis, or treatment decisions for any individual.
+- Survival outcomes are withheld from the agent by construction, and the
+  report scaffold requires caveats (modest discrimination, failed
+  external transport, scenario-based sample-size math) so the numbers
+  are not presented with more confidence than they carry.
+- The intended use of a score like this is as a pre-specified prognostic
+  covariate inside a randomized trial analysis, with a locked model
+  validated in a matching population — which the external-validation
+  failure above shows has not been established here.
+- If you run the demo, use your own Gemini API key via the
+  `GEMINI_API_KEY` environment variable; never commit credentials or
+  patient data (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 ## Limitations
 
@@ -253,3 +368,27 @@ No patient DICOM and no credentials are included in this repository.
   leakage); it is a QC/feasibility aid, not a clinical contour, and its
   masks do not feed the Cox model.
 - Research demo on public data. Not a medical device, not clinical advice.
+
+## Citation
+
+If you use this software, please cite it (see also
+[`CITATION.cff`](CITATION.cff)):
+
+```bibtex
+@software{huang_oncology_agent_2026,
+  author  = {Huang, Qiao},
+  title   = {Oncology Imaging Prognostic-Covariate Agent},
+  year    = {2026},
+  version = {0.1.0},
+  url     = {https://github.com/qh2162/oncology-agent},
+  license = {MIT}
+}
+```
+
+Please also cite the TCIA NSCLC-Radiomics dataset
+(https://doi.org/10.7937/K9/TCIA.2015.PF0M9REI) if you use the data.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). The TCIA datasets remain under their own
+licenses (NSCLC-Radiomics CC BY-NC 3.0; NSCLC Radiogenomics CC BY 3.0).

@@ -1,4 +1,6 @@
-numpy>=1.26
-scipy>=1.11
-scikit-image>=0.21
-pydicom>=2.4
+# Runtime dependencies, pinned to the versions the shipped results were
+# verified with (Python 3.11 / 3.12). See pyproject.toml for the same pins.
+numpy==1.26.4
+scipy==1.11.4
+scikit-image==0.22.0
+pydicom==2.4.4

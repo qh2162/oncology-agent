@@ -65,13 +65,19 @@ contours, GPU inference, prospective validation); see README.
 from __future__ import annotations
 
 import glob
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from .dicom_features import patient_series
 
+if TYPE_CHECKING:
+    from .config import Paths
 
-def load_ct_and_rtstruct_mask(paths, patient_id: str):
+
+def load_ct_and_rtstruct_mask(
+    paths: Paths, patient_id: str
+) -> tuple[np.ndarray, np.ndarray, tuple[float, float, float], dict]:
     """Load CT volume (HU, shape row x col x slice), RTSTRUCT GTV mask,
     voxel spacing (row_mm, col_mm, slice_mm), and metadata.
 
@@ -273,6 +279,7 @@ def segment_tumor_classical(
 
 
 def dice_score(pred: np.ndarray, ref: np.ndarray) -> float:
+    """Dice coefficient of two boolean masks (1.0 if both empty)."""
     pred = pred.astype(bool)
     ref = ref.astype(bool)
     denom = int(pred.sum()) + int(ref.sum())
@@ -281,5 +288,6 @@ def dice_score(pred: np.ndarray, ref: np.ndarray) -> float:
     return 2.0 * int((pred & ref).sum()) / denom
 
 
-def mask_volume_cm3(mask: np.ndarray, spacing) -> float:
+def mask_volume_cm3(mask: np.ndarray, spacing: tuple[float, ...]) -> float:
+    """Mask volume in cm3 given voxel spacing in mm per axis."""
     return float(mask.sum()) * float(np.prod(spacing)) / 1000.0

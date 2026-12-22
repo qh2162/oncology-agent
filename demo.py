@@ -22,10 +22,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from oncology_agent import OncologyAgent, Paths  # noqa: E402
-from oncology_agent.tools import OUTCOME_COLUMNS  # noqa: E402
 
 
 def withheld_outcome(paths: Paths, patient_id: str) -> str:
+    """Post-hoc sanity check only; never shown to the agent."""
     with open(paths.clinical_csv, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if row.get("PatientID") == patient_id:

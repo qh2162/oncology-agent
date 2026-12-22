@@ -12,6 +12,7 @@ import json
 import statistics
 import time
 
+from .config import Paths
 from .cox import CoxScorer, percentile_of
 from .dicom_features import extract_features
 from .segmentation import (
@@ -39,6 +40,7 @@ OUTCOME_COLUMNS = {"Survival.time", "deadstatus.event"}
 
 
 def tool_declarations() -> list[dict]:
+    """Gemini function declarations for the six agent tools."""
     pid = {"type": "string", "description": "TCIA PatientID, e.g. LUNG1-001"}
     return [
         {
@@ -99,7 +101,9 @@ def tool_declarations() -> list[dict]:
 
 
 class OncologyTools:
-    def __init__(self, paths):
+    """Stateful per-patient tool implementations behind the agent."""
+
+    def __init__(self, paths: Paths):
         self.paths = paths
         self.scorer = CoxScorer(paths.cox_models_json)
         self.distributions = json.loads(
@@ -109,6 +113,7 @@ class OncologyTools:
 
     # -- dispatch ---------------------------------------------------------
     def dispatch(self, name: str, args: dict) -> dict:
+        """Call a tool by name; errors return as {"error": ...} dicts."""
         fn = getattr(self, name, None)
         if fn is None or name.startswith("_") or name == "dispatch":
             return {"error": f"unknown tool {name}"}
@@ -224,10 +229,15 @@ class OncologyTools:
             ],
             "required_caveats": [
                 "Imaging features are a custom extraction, not PyRadiomics-standard",
-                "Cross-validated C-index: clinical-only 0.554, clinical+imaging 0.608; predictive power is modest",
-                "C-index is not the prognostic-covariate correlation rho; sample-size savings are assumption-based scenarios only",
-                "Research demo on public data, not clinical advice; do not speculate about this patient's actual survival",
-                "If segment_tumor_auto was called: it is a semi-automatic classical baseline (single seed point), median Dice 0.654 vs RTSTRUCT on 20 cases, not a clinical contour",
+                "Cross-validated C-index: clinical-only 0.554, "
+                "clinical+imaging 0.608; predictive power is modest",
+                "C-index is not the prognostic-covariate correlation rho; "
+                "sample-size savings are assumption-based scenarios only",
+                "Research demo on public data, not clinical advice; do not "
+                "speculate about this patient's actual survival",
+                "If segment_tumor_auto was called: it is a semi-automatic "
+                "classical baseline (single seed point), median Dice 0.654 "
+                "vs RTSTRUCT on 20 cases, not a clinical contour",
             ],
             "instruction": "Write the final structured report in English (under 600 words) "
                            "from these numbers only; trust the model scores over intuition "

@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Oncology Imaging Prognostic-Covariate Agent"
+abstract: >-
+  End-to-end research demo: a function-calling agent drives deterministic
+  tools that extract radiomics features from CT + RTSTRUCT DICOM, score
+  patients with ridge-Cox prognostic models, and produce a structured
+  report. Research demo on public TCIA NSCLC-Radiomics data; not clinical
+  advice.
+type: software
+authors:
+  - family-names: "Huang"
+    given-names: "Qiao"
+    alias: "qh2162"
+repository-code: "https://github.com/qh2162/oncology-agent"
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-21"
+keywords:
+  - radiomics
+  - cox-model
+  - prognostic-covariate
+  - nsclc
+  - dicom

@@ -11,14 +11,15 @@ import math
 from pathlib import Path
 
 
-def _num(value) -> float:
+def _num(value: object) -> float:
+    """Parse a float, returning NaN for missing/unparseable values."""
     try:
         return float(value)
     except (TypeError, ValueError):
         return float("nan")
 
 
-def clinical_values(clinical: dict) -> dict:
+def clinical_values(clinical: dict) -> dict[str, float]:
     """Feature construction must match the training pipeline."""
     m = _num(clinical.get("Clinical.M.Stage"))
     gender = str(clinical.get("gender", "")).strip().lower()
@@ -32,16 +33,25 @@ def clinical_values(clinical: dict) -> dict:
 
 
 def percentile_of(sorted_values: list[float], value: float) -> float:
+    """Percentile (0-100) of value within sorted_values; NaN if empty."""
     if not sorted_values:
         return float("nan")
     return 100.0 * sum(1 for x in sorted_values if x <= value) / len(sorted_values)
 
 
 class CoxScorer:
+    """Scores patients with the locked ridge-Cox models in a model JSON."""
+
     def __init__(self, models_json: str | Path):
         self.payload = json.loads(Path(models_json).read_text(encoding="utf-8"))
 
     def score(self, clinical: dict, features: dict) -> dict:
+        """Risk score, cohort percentile, and HR vs cohort median per model.
+
+        Missing values are median-imputed and all inputs are clipped to
+        the training 1/99% range before standardization, matching the
+        training preprocessor. Also returns imaging_percentile_shift.
+        """
         clin = clinical_values(clinical)
         results = {}
         for name, model in self.payload["models"].items():

@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oncology-agent"
+version = "0.1.0"
+description = "Oncology imaging prognostic-covariate agent: DICOM radiomics, ridge-Cox risk scoring, and structured reporting (research demo on public TCIA data)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Qiao Huang" }]
+keywords = ["radiomics", "cox-model", "prognostic-covariate", "nsclc", "dicom"]
+# Pinned to the versions the shipped results were verified with;
+# requirements.txt carries the same pins for pip-only workflows.
+dependencies = [
+    "numpy==1.26.4",
+    "scipy==1.11.4",
+    "scikit-image==0.22.0",
+    "pydicom==2.4.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.4",
+    "ruff==0.8.4",
+]
+
+[project.urls]
+Homepage = "https://github.com/qh2162/oncology-agent"
+Repository = "https://github.com/qh2162/oncology-agent"
+
+[tool.setuptools]
+packages = ["oncology_agent"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["oncology_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

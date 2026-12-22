@@ -13,8 +13,12 @@ import csv
 import glob
 import warnings
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from .config import Paths
 
 warnings.filterwarnings("ignore")
 
@@ -24,7 +28,7 @@ def _series_rows(series_list_csv: Path, patient_id: str) -> list[dict]:
         return [r for r in csv.DictReader(f) if r.get("PatientID") == patient_id]
 
 
-def patient_series(paths, patient_id: str) -> tuple[Path, Path, dict]:
+def patient_series(paths: Paths, patient_id: str) -> tuple[Path, Path, dict]:
     """Locate the patient's CT directory and RTSTRUCT file."""
     rows = _series_rows(paths.series_list_csv, patient_id)
     ct = [r for r in rows if r.get("Modality") == "CT"]
@@ -58,7 +62,7 @@ def patient_series(paths, patient_id: str) -> tuple[Path, Path, dict]:
     return ct_dir, Path(rt_files[0]), meta
 
 
-def extract_features(paths, patient_id: str) -> tuple[dict, dict]:
+def extract_features(paths: Paths, patient_id: str) -> tuple[dict, dict]:
     """Extract the 46 training features for one patient, live from DICOM.
 
     Returns (features, meta). Features exclude PatientID/roi bookkeeping.
@@ -122,7 +126,8 @@ def extract_features(paths, patient_id: str) -> tuple[dict, dict]:
     ps = [float(x) for x in d0.PixelSpacing]  # row, col mm
     if len(slices) > 1 and hasattr(slices[0], "ImagePositionPatient"):
         zs = sorted(float(d.ImagePositionPatient[2]) for d in slices)
-        dz = float(np.median(np.diff(zs))) if len(zs) > 1 else float(getattr(d0, "SliceThickness", 1))
+        dz = (float(np.median(np.diff(zs))) if len(zs) > 1
+              else float(getattr(d0, "SliceThickness", 1)))
     else:
         dz = float(getattr(d0, "SliceThickness", 1))
     vox_vol = ps[0] * ps[1] * abs(dz)  # mm^3

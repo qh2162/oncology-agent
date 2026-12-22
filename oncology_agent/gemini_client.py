@@ -20,6 +20,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class GeminiClient:
+    """Thin generateContent client; key from $GEMINI_API_KEY only."""
+
     def __init__(self, model: str = DEFAULT_MODEL, temperature: float = 0.3):
         self.model = model
         self.temperature = temperature

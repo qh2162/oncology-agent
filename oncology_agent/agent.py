@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 
+from .config import Paths
 from .gemini_client import GeminiClient
 from .tools import OncologyTools, tool_declarations
 
@@ -22,12 +23,15 @@ SYSTEM_INSTRUCTION = (
 
 
 class OncologyAgent:
-    def __init__(self, paths, model: str | None = None):
+    """Function-calling loop over OncologyTools, with a full transcript."""
+
+    def __init__(self, paths: Paths, model: str | None = None):
         self.tools = OncologyTools(paths)
         self.client = GeminiClient(model=model) if model else GeminiClient()
         self.transcript: list[dict] = []
 
     def run(self, patient_id: str, max_steps: int = 12) -> str:
+        """Run one patient end to end; return the final report text."""
         prompt = (
             f"Analyze patient {patient_id}: load the clinical information, extract "
             "imaging features from DICOM, compute Cox risk scores and cohort "
@@ -63,6 +67,7 @@ class OncologyAgent:
         raise RuntimeError(f"agent exceeded {max_steps} steps without a final report")
 
     def transcript_markdown(self, patient_id: str) -> str:
+        """Render the recorded transcript as an auditable Markdown log."""
         lines = [f"# Agent run transcript: {patient_id}", ""]
         for ev in self.transcript:
             if ev["event"] == "user":
@@ -78,5 +83,6 @@ class OncologyAgent:
                           json.dumps(ev["result"], ensure_ascii=False, indent=2, default=str),
                           "```", ""]
             elif ev["event"] == "final_report":
-                lines += ["## Final report (Gemini, from tool-returned numbers)", "", ev["text"], ""]
+                lines += ["## Final report (Gemini, from tool-returned numbers)",
+                          "", ev["text"], ""]
         return "\n".join(lines)
