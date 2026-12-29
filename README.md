@@ -94,6 +94,14 @@ Imaging adds **+0.054** C-index over clinical variables alone
 (paired fold gain +0.054 ± 0.029). C-index 0.5 is chance; 0.608 is a real
 but modest signal, in line with published radiomics signatures (0.60–0.65).
 
+Cohort flow: the source table contains 422 patients from TCIA
+NSCLC-Radiomics. The modeling code deduplicates by `PatientID`
+(keeping the last row), drops rows with missing survival time or event
+status, and drops non-positive survival times; in this cohort those
+rules excluded no one (0 duplicate IDs, 0 missing, 0 non-positive), so
+all 422 were analyzed: 373 events and 49 censored. No other exclusion
+was applied.
+
 ### Why it matters: prognostic covariate adjustment
 
 If a baseline prognostic score correlates with outcome at ρ, adjusting for
