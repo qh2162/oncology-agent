@@ -140,17 +140,24 @@ The locked Cox models were applied unchanged to TCIA NSCLC Radiogenomics
 application). Honest result: **the imaging gain does not replicate in this
 cohort.**
 
-| Model | Internal CV | External (95% CI) |
+| Model | Internal 5-fold CV, n=422 (373 events), mean ± fold sd | External locked model, n=144 (51 deaths), 95% CI |
 |---|---|---|
-| Clinical only | 0.554 | 0.660 (0.578–0.737) |
-| Clinical + imaging | 0.608 | 0.637 (0.551–0.722) |
-| Delta | +0.054 | −0.023 (−0.111 to +0.072) |
+| Clinical only | 0.554 ± 0.027 | 0.660 (0.578–0.737) |
+| Imaging only | 0.597 ± 0.031 | — (not a locked model; not evaluated externally) |
+| Clinical + imaging | 0.608 ± 0.029 | 0.637 (0.551–0.722) |
+| Delta (clinical + imaging − clinical) | +0.054 | −0.023 (−0.111 to +0.072) |
 
-Case-mix differs sharply: the external cohort is early-stage surgical
-(N0 115/144, median tumor volume 8.1 cm³) versus the advanced
+External CIs are patient-level bootstrap intervals (2,000 replicates;
+paired bootstrap for the delta, with 69.9% of replicates ≤ 0). No
+bootstrap p-value is reported in the result files, so none is quoted
+here. Case-mix differs sharply: the external cohort is early-stage
+surgical (N0 115/144, median tumor volume 8.1 cm³) versus the advanced
 radiotherapy training cohort (88% deaths, median volume 60.8 cm³), so many
 imaging inputs fall outside the training range while stage separates
-better. The delta CI includes 0: harm is not established, but benefit is
+better. At n=144 with 51 deaths, power to detect a small discrimination
+gain is limited: the delta CI includes 0 and extends to +0.072, so the
+external result is directional evidence against a large transported
+gain, not proof of no effect — harm is not established, but benefit is
 not demonstrated externally. Detail:
 [`results/external_validation.md`](results/external_validation.md).
 
@@ -202,8 +209,14 @@ nnU-Net (MIC-DKFZ, CV Dice 0.650) was trained on this cohort, so
 evaluating it here would be in-sample; MONAI has no lung-tumor
 segmentation bundle; MedSAM needs per-slice box prompts and is
 GPU-oriented. The segmenter is exposed as the optional agent tool
-`segment_tumor_auto` for QC with fallback to the provided mask;
-radiomics/Cox features still use the provided contour. Detail:
+`segment_tumor_auto` for QC with fallback to the provided mask. All
+reported prognostic C-indices used **provided masks** for the radiomics
+features — RTSTRUCT contours internally and DICOM SEG externally — never
+the automatic segmentations. The sensitivity of the C-index to
+substituting automatic masks (median Dice 0.654, median absolute volume
+error 25%) was not measured, so no error-propagation estimate from
+segmentation error to prognostic performance can be quoted from the
+existing results. Detail:
 [`results/segmentation_evaluation.md`](results/segmentation_evaluation.md).
 
 ## Installation
@@ -358,7 +371,13 @@ result tables (`results/`). Example transcripts/reports under
   strategy (harmonization, winsorizing, transfer refit, pooling)
   recovered an external imaging benefit; transportability across
   case-mix is unproven, and absolute risks require recalibration in a
-  new population (locked 2-year mortality overpredicted ~2.7×). Apparent (in-sample) performance is not quoted as evidence.
+  new population (locked 2-year mortality overpredicted ~2.7×). The
+  external sample (n=144, 51 deaths) also bounds what can be resolved:
+  a small transported gain cannot be ruled out. Failure attribution
+  from the adaptation follow-up points to case-mix shift and a weak
+  imaging signal in the early-stage cohort rather than calibration
+  alone, since recalibration fixed absolute risk without recovering
+  discrimination. Apparent (in-sample) performance is not quoted as evidence.
 - **C-index ≠ ρ**: sample-size rows are labeled scenarios under assumed
   correlations, not derived savings.
 - A few CT series in the source data have missing slices; extraction is
