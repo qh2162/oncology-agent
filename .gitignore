@@ -1,7 +1,10 @@
 # Data (download from TCIA; never commit patient DICOM)
 data/dicom/
+data/msd_task01/
 data/*.csv
 *.dcm
+*.nii
+*.nii.gz
 
 # Secrets
 .env
@@ -17,3 +20,5 @@ venv/
 *.egg-info/
 build/
 dist/
+STATUS.md
+data/soft_tissue_sarcoma/

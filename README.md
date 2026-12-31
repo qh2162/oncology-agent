@@ -227,6 +227,79 @@ segmentation error to prognostic performance can be quoted from the
 existing results. Detail:
 [`results/segmentation_evaluation.md`](results/segmentation_evaluation.md).
 
+### Cross-modality check: brain MRI whole tumor (BraTS/MSD)
+
+Does the seeded region-growing idea transfer to MRI, where the seed
+must be found automatically? On the Medical Segmentation Decathlon
+Task01_BrainTumour (BraTS 2016/2017 subset, CC BY-SA 4.0, public
+download; 40 of 484 labelled cases fetched by HTTP Range, seed 42,
+duplicates BRATS_275-294 excluded), a fully automatic FLAIR variant
+(robust median/MAD z-score; seed = bright interior voxel of the best
+z > 1.5 hyperintense component; grow the seeded z > 1.35 component;
+thresholds selected on 10 development cases, then frozen) reaches
+**median whole-tumor Dice 0.866 (IQR 0.727-0.916, mean 0.813)** on the
+30 held-out evaluation cases (bootstrap 95% CI for the median
+0.754-0.909), with the automatic seed inside the
+reference whole tumor in 30/30 cases, median absolute volume error
+15.7%, and a recorded median runtime of 11.1 s/case end to end
+including NIfTI loading, on CPU. Median recall by subregion:
+edema 0.82, non-enhancing tumor 0.95, enhancing tumor 0.95 — the
+edema margin is the weak part, as expected for a FLAIR threshold.
+The two evaluation cases below Dice 0.60 fail in opposite directions:
+BRATS_017 (Dice 0.490, recall 0.433) is a low-contrast tumor the
+threshold mostly misses, and BRATS_308 (Dice 0.555, precision 0.387,
+volume overestimated by 153%) is an intensity-scale outlier where
+the component leaks. 13/30 evaluation cases reach Dice >= 0.90 and
+5/30 fall below 0.70, so the median hides a hard tail. Two honest
+contrasts: the CT baseline's geodesic stopping radius did **not**
+transfer (development median Dice 0.405, severe under-segmentation —
+FLAIR edema has no step edge at a consistent geodesic distance), so
+the stopping rule is modality-specific even though the seeded
+structure is shared; and published nnU-Net whole-tumor Dice on
+BraTS/MSD is around 0.90 (literature context, not measured here), so
+the classical method is competitive on typical cases but clearly
+behind on the hard tail.
+
+![Per-case whole-tumor Dice on the 10 development and 30 evaluation MSD Task01 cases (medians 0.817 and 0.866, dashed line at the nnU-Net literature level of about 0.90), beside median evaluation subregion recall: edema 0.82, non-enhancing 0.95, enhancing 0.95.](figures/brats_dice.png)
+
+Detail:
+[`results/brats_segmentation_evaluation.md`](results/brats_segmentation_evaluation.md)
+and per-case metrics in
+[`results/brats_segmentation_evaluation.json`](results/brats_segmentation_evaluation.json);
+reproduce with `scripts/evaluate_brats_segmentation.py` (needs
+`pip install nibabel requests`; data cached under
+`data/msd_task01/`, git-ignored, no MRI data shipped).
+
+### Cross-cancer check: soft-tissue sarcoma lung metastasis (MRI)
+
+Does the radiomics approach carry signal in a different cancer,
+modality, and endpoint? On TCIA Soft-tissue-Sarcoma (51 extremity
+sarcoma patients, CC BY 3.0, public download; T2 fat-suppressed or
+STIR MRI with expert GTV_Mass contours; endpoint lung metastasis
+development, 19/51 — a binary outcome, not survival), the analogous
+46 shape/first-order/GLCM features (MRI robust z-score normalization
+in place of Hounsfield units) in ridge-penalized logistic regression
+give leave-one-out AUC **0.508 (95% CI 0.347-0.671)** imaging-only and
+**0.520 (0.361-0.684)** clinical+imaging, versus **0.628
+(0.470-0.777)** for clinical variables alone (age, sex, grade, site);
+adding imaging changes AUC by -0.109 (CI -0.266 to +0.045). Repeated
+stratified 5-fold medians tell the same story (0.556 / 0.582 / 0.672).
+The one clear imaging signal is tumor size itself: volume alone has
+AUC 0.694 (median 426 vs 292 cm3 by outcome), and a post-hoc
+clinical + log-volume model reaches 0.674 (0.520-0.815) — labeled
+post-hoc because the volume check motivated it. Read plainly: at
+n=51 the full feature set dilutes a size-concentrated signal instead
+of adding to it, the opposite of the NSCLC result at n=422; whether
+that is sample size, modality, or endpoint cannot be separated here.
+The locked NSCLC Cox score was deliberately not transported — its
+intensity features are Hounsfield-unit based, its T/N/M inputs do not
+exist in this cohort, and it predicts overall survival, not lung
+metastasis. Detail:
+[`results/sarcoma_cross_cancer_evaluation.json`](results/sarcoma_cross_cancer_evaluation.json),
+reproduce with `scripts/evaluate_sarcoma_cross_cancer.py` (needs
+`pip install openpyxl`; data cached under `data/soft_tissue_sarcoma/`,
+git-ignored).
+
 ## Installation
 
 Requires Python 3.11 or newer.
@@ -315,6 +388,7 @@ oncology_agent/
   tools.py                  agent tools with prerequisite checks
   dicom_features.py         live CT+RTSTRUCT radiomics extraction (46 features)
   segmentation.py           classical seeded tumor segmenter (semi-automatic)
+  mri_segmentation.py       classical FLAIR whole-tumor segmenter (automatic)
   cox.py                    ridge-Cox scoring from exported model JSON
   gemini_client.py          Gemini client (API key from environment)
   config.py                 data/model path resolution
@@ -343,7 +417,13 @@ the public TCIA **NSCLC-Radiomics** collection
 patients with CT + RTSTRUCT series and a clinical/survival table; see
 [`data/README.md`](data/README.md) for download and local layout. The
 external-validation cohort is TCIA **NSCLC Radiogenomics** (144 patients
-with DICOM SEG segmentation, CC BY 3.0). Derived artifacts shipped here
+with DICOM SEG segmentation, CC BY 3.0). The MRI segmentation check
+uses the Medical Segmentation Decathlon **Task01_BrainTumour**
+(BraTS 2016/2017 subset, CC BY-SA 4.0, http://medicaldecathlon.com/);
+only aggregate per-case metrics are shipped here, no MRI data. The
+cross-cancer check uses TCIA **Soft-tissue-Sarcoma** (51 patients,
+https://doi.org/10.7937/K9/TCIA.2015.7GO2GSKS, CC BY 3.0); only
+aggregate metrics and per-patient model predictions are shipped. Derived artifacts shipped here
 are aggregate/model-level only: locked Cox coefficients and cohort risk
 distributions (`models/`), cohort feature distributions, and summary
 result tables (`results/`). Example transcripts/reports under
@@ -390,10 +470,21 @@ result tables (`results/`). Example transcripts/reports under
   correlations, not derived savings.
 - A few CT series in the source data have missing slices; extraction is
   tolerant, but volume-type features for those cases run slightly low.
-- The classical segmenter is semi-automatic (seed point), median Dice
+- The classical CT segmenter is semi-automatic (seed point), median Dice
   0.654 with worst cases ~0.25 (multifocal disease, soft-tissue
   leakage); it is a QC/feasibility aid, not a clinical contour, and its
-  masks do not feed the Cox model.
+  masks do not feed the Cox model. The automatic FLAIR variant
+  (median whole-tumor Dice 0.866 on 30 MSD/BraTS cases) fails on
+  low-contrast tumors and intensity-scale outliers (worst Dice ~0.49);
+  thresholds were selected on a 10-case development split from the
+  same dataset, so the evaluation split is held out from tuning but
+  not from the dataset distribution.
+- The cross-cancer sarcoma check is n=51 with 19 events, so its AUC
+  intervals are wide; T2FS and STIR are pooled, the binary endpoint
+  ignores follow-up duration, and the clinical + log-volume model is
+  post-hoc. It shows the full feature set does not transport at this
+  sample size, not that sarcoma MRI carries no prognostic signal
+  (tumor volume alone: AUC 0.694).
 - Research demo on public data. Not a medical device, not clinical advice.
 
 ## Citation
@@ -418,4 +509,5 @@ Please also cite the TCIA NSCLC-Radiomics dataset
 ## License
 
 MIT — see [`LICENSE`](LICENSE). The TCIA datasets remain under their own
-licenses (NSCLC-Radiomics CC BY-NC 3.0; NSCLC Radiogenomics CC BY 3.0).
+licenses (NSCLC-Radiomics CC BY-NC 3.0; NSCLC Radiogenomics and
+Soft-tissue-Sarcoma CC BY 3.0).

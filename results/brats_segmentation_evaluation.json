@@ -1,0 +1,1120 @@
+{
+  "dataset": "Medical Segmentation Decathlon Task01_BrainTumour (BraTS 2016/2017 subset), CC BY-SA 4.0, public download via HTTP Range from the official S3 tar",
+  "method": "automatic seeded threshold region growing on FLAIR (robust z-score; seed component z>1.5, grow z>1.35, thresholds selected on the development split; no label information used)",
+  "development_note": "the CT baseline's geodesic stopping radius was tried first on the development split: median Dice 0.405 (under-segmentation); replaced by the threshold stopping rule",
+  "sample": "10 development + 30 evaluation cases, seed 42, duplicates BRATS_275-294 excluded",
+  "nsclc_ct_reference": "median Dice 0.654 (IQR 0.492-0.718), 20 cases, semi-automatic seeded CT baseline",
+  "literature_context": "published nnU-Net whole-tumor Dice on BraTS/MSD is around 0.90 (literature, not measured here)",
+  "development": {
+    "summary": {
+      "n_cases": 10,
+      "dice_median": 0.8172,
+      "dice_q1": 0.7586,
+      "dice_q3": 0.8959,
+      "dice_mean": 0.7531,
+      "dice_min": 0.1859,
+      "dice_max": 0.9089,
+      "median_abs_volume_error_pct": 26.8,
+      "seed_inside_rate": 1,
+      "median_runtime_seconds": 4.95
+    },
+    "cases": [
+      {
+        "case_id": "BRATS_348",
+        "ref_volume_cm3": 80.57,
+        "pred_volume_cm3": 103.02,
+        "volume_error_pct": 27.9,
+        "dice_whole_tumor": 0.8274,
+        "recall": 0.9427,
+        "precision": 0.7373,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 7.338,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 42.93,
+            "recall": 0.9026
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 6.65,
+            "recall": 0.9997
+          },
+          "enhancing": {
+            "ref_volume_cm3": 31.0,
+            "recall": 0.986
+          }
+        },
+        "runtime_seconds": 6.5
+      },
+      {
+        "case_id": "BRATS_058",
+        "ref_volume_cm3": 143.28,
+        "pred_volume_cm3": 147.16,
+        "volume_error_pct": 2.7,
+        "dice_whole_tumor": 0.9089,
+        "recall": 0.9213,
+        "precision": 0.897,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.59,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 124.36,
+            "recall": 0.9114
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 10.58,
+            "recall": 0.9819
+          },
+          "enhancing": {
+            "ref_volume_cm3": 8.33,
+            "recall": 0.9915
+          }
+        },
+        "runtime_seconds": 4.9
+      },
+      {
+        "case_id": "BRATS_013",
+        "ref_volume_cm3": 12.97,
+        "pred_volume_cm3": 11.6,
+        "volume_error_pct": -10.5,
+        "dice_whole_tumor": 0.9009,
+        "recall": 0.8535,
+        "precision": 0.9539,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 4.111,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 7.98,
+            "recall": 0.7678
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 0.31,
+            "recall": 0.9484
+          },
+          "enhancing": {
+            "ref_volume_cm3": 4.68,
+            "recall": 0.9934
+          }
+        },
+        "runtime_seconds": 4.9
+      },
+      {
+        "case_id": "BRATS_400",
+        "ref_volume_cm3": 130.29,
+        "pred_volume_cm3": 287.34,
+        "volume_error_pct": 120.5,
+        "dice_whole_tumor": 0.574,
+        "recall": 0.92,
+        "precision": 0.4171,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.745,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 76.5,
+            "recall": 0.9628
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 23.88,
+            "recall": 0.732
+          },
+          "enhancing": {
+            "ref_volume_cm3": 29.91,
+            "recall": 0.9604
+          }
+        },
+        "runtime_seconds": 4.6
+      },
+      {
+        "case_id": "BRATS_141",
+        "ref_volume_cm3": 268.74,
+        "pred_volume_cm3": 28.3,
+        "volume_error_pct": -89.5,
+        "dice_whole_tumor": 0.1859,
+        "recall": 0.1027,
+        "precision": 0.9757,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 2.3,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 193.43,
+            "recall": 0.1325
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 38.56,
+            "recall": 0.0288
+          },
+          "enhancing": {
+            "ref_volume_cm3": 36.76,
+            "recall": 0.0239
+          }
+        },
+        "runtime_seconds": 4.8
+      },
+      {
+        "case_id": "BRATS_126",
+        "ref_volume_cm3": 134.35,
+        "pred_volume_cm3": 88.6,
+        "volume_error_pct": -34.1,
+        "dice_whole_tumor": 0.7449,
+        "recall": 0.6181,
+        "precision": 0.9372,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 4.295,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 110.76,
+            "recall": 0.6187
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 19.52,
+            "recall": 0.6666
+          },
+          "enhancing": {
+            "ref_volume_cm3": 4.08,
+            "recall": 0.3697
+          }
+        },
+        "runtime_seconds": 4.8
+      },
+      {
+        "case_id": "BRATS_115",
+        "ref_volume_cm3": 102.47,
+        "pred_volume_cm3": 95.35,
+        "volume_error_pct": -7.0,
+        "dice_whole_tumor": 0.8808,
+        "recall": 0.8502,
+        "precision": 0.9137,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.234,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 41.62,
+            "recall": 0.7156
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 60.51,
+            "recall": 0.9438
+          },
+          "enhancing": {
+            "ref_volume_cm3": 0.34,
+            "recall": 0.6599
+          }
+        },
+        "runtime_seconds": 5.0
+      },
+      {
+        "case_id": "BRATS_072",
+        "ref_volume_cm3": 93.88,
+        "pred_volume_cm3": 68.49,
+        "volume_error_pct": -27.0,
+        "dice_whole_tumor": 0.8069,
+        "recall": 0.6978,
+        "precision": 0.9565,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.404,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 64.42,
+            "recall": 0.7283
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 17.8,
+            "recall": 0.6151
+          },
+          "enhancing": {
+            "ref_volume_cm3": 11.66,
+            "recall": 0.6556
+          }
+        },
+        "runtime_seconds": 5.0
+      },
+      {
+        "case_id": "BRATS_398",
+        "ref_volume_cm3": 168.75,
+        "pred_volume_cm3": 140.66,
+        "volume_error_pct": -16.6,
+        "dice_whole_tumor": 0.9021,
+        "recall": 0.827,
+        "precision": 0.9921,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 7.133,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 131.24,
+            "recall": 0.8054
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 31.61,
+            "recall": 0.9198
+          },
+          "enhancing": {
+            "ref_volume_cm3": 5.9,
+            "recall": 0.81
+          }
+        },
+        "runtime_seconds": 5.0
+      },
+      {
+        "case_id": "BRATS_053",
+        "ref_volume_cm3": 74.29,
+        "pred_volume_cm3": 93.94,
+        "volume_error_pct": 26.5,
+        "dice_whole_tumor": 0.7995,
+        "recall": 0.9052,
+        "precision": 0.7158,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.522,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 52.01,
+            "recall": 0.8996
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 9.71,
+            "recall": 0.8388
+          },
+          "enhancing": {
+            "ref_volume_cm3": 12.57,
+            "recall": 0.9795
+          }
+        },
+        "runtime_seconds": 5.0
+      }
+    ]
+  },
+  "evaluation": {
+    "summary": {
+      "n_cases": 30,
+      "dice_median": 0.866,
+      "dice_q1": 0.7271,
+      "dice_q3": 0.9161,
+      "dice_mean": 0.8133,
+      "dice_min": 0.4899,
+      "dice_max": 0.9573,
+      "median_abs_volume_error_pct": 15.7,
+      "seed_inside_rate": 1,
+      "median_runtime_seconds": 11.1
+    },
+    "cases": [
+      {
+        "case_id": "BRATS_367",
+        "ref_volume_cm3": 44.52,
+        "pred_volume_cm3": 64.62,
+        "volume_error_pct": 45.1,
+        "dice_whole_tumor": 0.8011,
+        "recall": 0.982,
+        "precision": 0.6765,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.46,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 27.59,
+            "recall": 0.9723
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 7.47,
+            "recall": 1.0
+          },
+          "enhancing": {
+            "ref_volume_cm3": 9.46,
+            "recall": 0.9959
+          }
+        },
+        "runtime_seconds": 10.9
+      },
+      {
+        "case_id": "BRATS_477",
+        "ref_volume_cm3": 162.62,
+        "pred_volume_cm3": 167.87,
+        "volume_error_pct": 3.2,
+        "dice_whole_tumor": 0.9072,
+        "recall": 0.9218,
+        "precision": 0.8931,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.171,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 83.09,
+            "recall": 0.9193
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 15.83,
+            "recall": 0.9909
+          },
+          "enhancing": {
+            "ref_volume_cm3": 63.71,
+            "recall": 0.9081
+          }
+        },
+        "runtime_seconds": 8.2
+      },
+      {
+        "case_id": "BRATS_300",
+        "ref_volume_cm3": 139.23,
+        "pred_volume_cm3": 159.22,
+        "volume_error_pct": 14.4,
+        "dice_whole_tumor": 0.9043,
+        "recall": 0.9692,
+        "precision": 0.8475,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 7.769,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 94.46,
+            "recall": 0.9755
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 19.83,
+            "recall": 0.9144
+          },
+          "enhancing": {
+            "ref_volume_cm3": 24.95,
+            "recall": 0.9888
+          }
+        },
+        "runtime_seconds": 10.8
+      },
+      {
+        "case_id": "BRATS_045",
+        "ref_volume_cm3": 91.73,
+        "pred_volume_cm3": 90.2,
+        "volume_error_pct": -1.7,
+        "dice_whole_tumor": 0.9487,
+        "recall": 0.9408,
+        "precision": 0.9568,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.101,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 45.95,
+            "recall": 0.8919
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 19.05,
+            "recall": 0.9811
+          },
+          "enhancing": {
+            "ref_volume_cm3": 26.74,
+            "recall": 0.9961
+          }
+        },
+        "runtime_seconds": 11.1
+      },
+      {
+        "case_id": "BRATS_323",
+        "ref_volume_cm3": 62.35,
+        "pred_volume_cm3": 67.95,
+        "volume_error_pct": 9.0,
+        "dice_whole_tumor": 0.9133,
+        "recall": 0.9542,
+        "precision": 0.8757,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.576,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 54.96,
+            "recall": 0.9536
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 1.69,
+            "recall": 0.9882
+          },
+          "enhancing": {
+            "ref_volume_cm3": 5.7,
+            "recall": 0.9505
+          }
+        },
+        "runtime_seconds": 10.9
+      },
+      {
+        "case_id": "BRATS_217",
+        "ref_volume_cm3": 218.84,
+        "pred_volume_cm3": 225.78,
+        "volume_error_pct": 3.2,
+        "dice_whole_tumor": 0.8892,
+        "recall": 0.9032,
+        "precision": 0.8755,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.143,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 160.46,
+            "recall": 0.9549
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 17.25,
+            "recall": 0.2885
+          },
+          "enhancing": {
+            "ref_volume_cm3": 41.13,
+            "recall": 0.9594
+          }
+        },
+        "runtime_seconds": 11.2
+      },
+      {
+        "case_id": "BRATS_017",
+        "ref_volume_cm3": 100.89,
+        "pred_volume_cm3": 77.42,
+        "volume_error_pct": -23.3,
+        "dice_whole_tumor": 0.4899,
+        "recall": 0.4329,
+        "precision": 0.5641,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 3.674,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 67.27,
+            "recall": 0.5661
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 10.43,
+            "recall": 0.1745
+          },
+          "enhancing": {
+            "ref_volume_cm3": 23.19,
+            "recall": 0.1629
+          }
+        },
+        "runtime_seconds": 10.5
+      },
+      {
+        "case_id": "BRATS_016",
+        "ref_volume_cm3": 82.73,
+        "pred_volume_cm3": 50.55,
+        "volume_error_pct": -38.9,
+        "dice_whole_tumor": 0.7215,
+        "recall": 0.5812,
+        "precision": 0.9511,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 3.454,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 50.57,
+            "recall": 0.7771
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 11.73,
+            "recall": 0.1023
+          },
+          "enhancing": {
+            "ref_volume_cm3": 20.43,
+            "recall": 0.3711
+          }
+        },
+        "runtime_seconds": 10.6
+      },
+      {
+        "case_id": "BRATS_048",
+        "ref_volume_cm3": 162.83,
+        "pred_volume_cm3": 168.36,
+        "volume_error_pct": 3.4,
+        "dice_whole_tumor": 0.9315,
+        "recall": 0.9473,
+        "precision": 0.9162,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.683,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 124.7,
+            "recall": 0.942
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 6.03,
+            "recall": 0.9182
+          },
+          "enhancing": {
+            "ref_volume_cm3": 32.1,
+            "recall": 0.9734
+          }
+        },
+        "runtime_seconds": 10.6
+      },
+      {
+        "case_id": "BRATS_112",
+        "ref_volume_cm3": 169.19,
+        "pred_volume_cm3": 173.4,
+        "volume_error_pct": 2.5,
+        "dice_whole_tumor": 0.9573,
+        "recall": 0.9692,
+        "precision": 0.9457,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.016,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 97.07,
+            "recall": 0.9469
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 57.78,
+            "recall": 0.9992
+          },
+          "enhancing": {
+            "ref_volume_cm3": 14.34,
+            "recall": 0.9996
+          }
+        },
+        "runtime_seconds": 10.5
+      },
+      {
+        "case_id": "BRATS_120",
+        "ref_volume_cm3": 32.3,
+        "pred_volume_cm3": 21.14,
+        "volume_error_pct": -34.6,
+        "dice_whole_tumor": 0.7367,
+        "recall": 0.6094,
+        "precision": 0.9312,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 7.76,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 15.41,
+            "recall": 0.6796
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 12.84,
+            "recall": 0.4045
+          },
+          "enhancing": {
+            "ref_volume_cm3": 4.05,
+            "recall": 0.9923
+          }
+        },
+        "runtime_seconds": 11.7
+      },
+      {
+        "case_id": "BRATS_259",
+        "ref_volume_cm3": 62.5,
+        "pred_volume_cm3": 60.08,
+        "volume_error_pct": -3.9,
+        "dice_whole_tumor": 0.9567,
+        "recall": 0.9382,
+        "precision": 0.976,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.197,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 57.75,
+            "recall": 0.9334
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 4.74,
+            "recall": 0.996
+          },
+          "enhancing": {
+            "ref_volume_cm3": 0.01,
+            "recall": 1.0
+          }
+        },
+        "runtime_seconds": 11.9
+      },
+      {
+        "case_id": "BRATS_329",
+        "ref_volume_cm3": 78.81,
+        "pred_volume_cm3": 115.53,
+        "volume_error_pct": 46.6,
+        "dice_whole_tumor": 0.7239,
+        "recall": 0.8925,
+        "precision": 0.6089,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.669,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 30.61,
+            "recall": 0.9155
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 23.95,
+            "recall": 0.8005
+          },
+          "enhancing": {
+            "ref_volume_cm3": 24.26,
+            "recall": 0.9542
+          }
+        },
+        "runtime_seconds": 12.3
+      },
+      {
+        "case_id": "BRATS_014",
+        "ref_volume_cm3": 147.78,
+        "pred_volume_cm3": 115.7,
+        "volume_error_pct": -21.7,
+        "dice_whole_tumor": 0.813,
+        "recall": 0.7248,
+        "precision": 0.9258,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 3.852,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 23.69,
+            "recall": 0.6339
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 51.74,
+            "recall": 0.9078
+          },
+          "enhancing": {
+            "ref_volume_cm3": 72.36,
+            "recall": 0.6237
+          }
+        },
+        "runtime_seconds": 12.1
+      },
+      {
+        "case_id": "BRATS_308",
+        "ref_volume_cm3": 80.4,
+        "pred_volume_cm3": 203.66,
+        "volume_error_pct": 153.3,
+        "dice_whole_tumor": 0.5547,
+        "recall": 0.9799,
+        "precision": 0.3868,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.11,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 52.83,
+            "recall": 0.9903
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 9.31,
+            "recall": 0.9799
+          },
+          "enhancing": {
+            "ref_volume_cm3": 18.25,
+            "recall": 0.9501
+          }
+        },
+        "runtime_seconds": 11.7
+      },
+      {
+        "case_id": "BRATS_102",
+        "ref_volume_cm3": 53.85,
+        "pred_volume_cm3": 34.23,
+        "volume_error_pct": -36.4,
+        "dice_whole_tumor": 0.7619,
+        "recall": 0.623,
+        "precision": 0.9803,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 3.378,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 36.88,
+            "recall": 0.521
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 7.1,
+            "recall": 0.668
+          },
+          "enhancing": {
+            "ref_volume_cm3": 9.87,
+            "recall": 0.9719
+          }
+        },
+        "runtime_seconds": 11.0
+      },
+      {
+        "case_id": "BRATS_387",
+        "ref_volume_cm3": 150.81,
+        "pred_volume_cm3": 138.13,
+        "volume_error_pct": -8.4,
+        "dice_whole_tumor": 0.9268,
+        "recall": 0.8878,
+        "precision": 0.9693,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.217,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 47.1,
+            "recall": 0.8158
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 15.95,
+            "recall": 0.8236
+          },
+          "enhancing": {
+            "ref_volume_cm3": 87.75,
+            "recall": 0.9382
+          }
+        },
+        "runtime_seconds": 8.3
+      },
+      {
+        "case_id": "BRATS_353",
+        "ref_volume_cm3": 25.92,
+        "pred_volume_cm3": 50.93,
+        "volume_error_pct": 96.5,
+        "dice_whole_tumor": 0.6039,
+        "recall": 0.8952,
+        "precision": 0.4556,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.942,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 23.84,
+            "recall": 0.8865
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 0.9,
+            "recall": 0.9956
+          },
+          "enhancing": {
+            "ref_volume_cm3": 1.17,
+            "recall": 0.9957
+          }
+        },
+        "runtime_seconds": 10.5
+      },
+      {
+        "case_id": "BRATS_380",
+        "ref_volume_cm3": 20.75,
+        "pred_volume_cm3": 19.52,
+        "volume_error_pct": -5.9,
+        "dice_whole_tumor": 0.8483,
+        "recall": 0.8231,
+        "precision": 0.8751,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 3.878,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 20.19,
+            "recall": 0.8193
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 0.46,
+            "recall": 0.967
+          },
+          "enhancing": {
+            "ref_volume_cm3": 0.11,
+            "recall": 0.934
+          }
+        },
+        "runtime_seconds": 11.5
+      },
+      {
+        "case_id": "BRATS_215",
+        "ref_volume_cm3": 63.24,
+        "pred_volume_cm3": 41.09,
+        "volume_error_pct": -35.0,
+        "dice_whole_tumor": 0.7454,
+        "recall": 0.6149,
+        "precision": 0.9463,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 4.997,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 48.72,
+            "recall": 0.6652
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 7.4,
+            "recall": 0.351
+          },
+          "enhancing": {
+            "ref_volume_cm3": 7.12,
+            "recall": 0.545
+          }
+        },
+        "runtime_seconds": 11.1
+      },
+      {
+        "case_id": "BRATS_113",
+        "ref_volume_cm3": 159.81,
+        "pred_volume_cm3": 136.15,
+        "volume_error_pct": -14.8,
+        "dice_whole_tumor": 0.9105,
+        "recall": 0.8431,
+        "precision": 0.9896,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 4.243,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 93.88,
+            "recall": 0.8613
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 11.56,
+            "recall": 0.7803
+          },
+          "enhancing": {
+            "ref_volume_cm3": 54.37,
+            "recall": 0.8252
+          }
+        },
+        "runtime_seconds": 11.4
+      },
+      {
+        "case_id": "BRATS_230",
+        "ref_volume_cm3": 28.27,
+        "pred_volume_cm3": 23.57,
+        "volume_error_pct": -16.6,
+        "dice_whole_tumor": 0.6197,
+        "recall": 0.5683,
+        "precision": 0.6815,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.434,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 19.32,
+            "recall": 0.624
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 8.8,
+            "recall": 0.456
+          },
+          "enhancing": {
+            "ref_volume_cm3": 0.16,
+            "recall": 0.0
+          }
+        },
+        "runtime_seconds": 11.4
+      },
+      {
+        "case_id": "BRATS_322",
+        "ref_volume_cm3": 20.93,
+        "pred_volume_cm3": 31.61,
+        "volume_error_pct": 51.0,
+        "dice_whole_tumor": 0.7059,
+        "recall": 0.8858,
+        "precision": 0.5868,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.846,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 5.91,
+            "recall": 0.784
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 5.75,
+            "recall": 0.9991
+          },
+          "enhancing": {
+            "ref_volume_cm3": 9.28,
+            "recall": 0.8805
+          }
+        },
+        "runtime_seconds": 12.1
+      },
+      {
+        "case_id": "BRATS_143",
+        "ref_volume_cm3": 116.5,
+        "pred_volume_cm3": 110.31,
+        "volume_error_pct": -5.3,
+        "dice_whole_tumor": 0.9404,
+        "recall": 0.9154,
+        "precision": 0.9668,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 5.087,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 33.96,
+            "recall": 0.7613
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 81.1,
+            "recall": 0.9823
+          },
+          "enhancing": {
+            "ref_volume_cm3": 1.43,
+            "recall": 0.7867
+          }
+        },
+        "runtime_seconds": 10.7
+      },
+      {
+        "case_id": "BRATS_435",
+        "ref_volume_cm3": 88.65,
+        "pred_volume_cm3": 42.44,
+        "volume_error_pct": -52.1,
+        "dice_whole_tumor": 0.645,
+        "recall": 0.4769,
+        "precision": 0.9961,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 4.674,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 38.61,
+            "recall": 0.4838
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 18.79,
+            "recall": 0.4173
+          },
+          "enhancing": {
+            "ref_volume_cm3": 31.25,
+            "recall": 0.5041
+          }
+        },
+        "runtime_seconds": 12.5
+      },
+      {
+        "case_id": "BRATS_466",
+        "ref_volume_cm3": 16.75,
+        "pred_volume_cm3": 11.27,
+        "volume_error_pct": -32.7,
+        "dice_whole_tumor": 0.802,
+        "recall": 0.6708,
+        "precision": 0.9972,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 4.446,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 14.05,
+            "recall": 0.6327
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 0.06,
+            "recall": 1.0
+          },
+          "enhancing": {
+            "ref_volume_cm3": 2.64,
+            "recall": 0.8656
+          }
+        },
+        "runtime_seconds": 11.1
+      },
+      {
+        "case_id": "BRATS_004",
+        "ref_volume_cm3": 120.66,
+        "pred_volume_cm3": 114.5,
+        "volume_error_pct": -5.1,
+        "dice_whole_tumor": 0.9358,
+        "recall": 0.9119,
+        "precision": 0.961,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.413,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 45.19,
+            "recall": 0.7863
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 57.66,
+            "recall": 0.9938
+          },
+          "enhancing": {
+            "ref_volume_cm3": 17.82,
+            "recall": 0.9659
+          }
+        },
+        "runtime_seconds": 12.1
+      },
+      {
+        "case_id": "BRATS_409",
+        "ref_volume_cm3": 159.63,
+        "pred_volume_cm3": 200.92,
+        "volume_error_pct": 25.9,
+        "dice_whole_tumor": 0.8837,
+        "recall": 0.998,
+        "precision": 0.7929,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 6.956,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 126.65,
+            "recall": 0.9976
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 2.51,
+            "recall": 1.0
+          },
+          "enhancing": {
+            "ref_volume_cm3": 30.48,
+            "recall": 0.9996
+          }
+        },
+        "runtime_seconds": 11.4
+      },
+      {
+        "case_id": "BRATS_433",
+        "ref_volume_cm3": 99.62,
+        "pred_volume_cm3": 90.31,
+        "volume_error_pct": -9.3,
+        "dice_whole_tumor": 0.917,
+        "recall": 0.8742,
+        "precision": 0.9643,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 7.195,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 21.63,
+            "recall": 0.6624
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 39.27,
+            "recall": 0.9984
+          },
+          "enhancing": {
+            "ref_volume_cm3": 38.72,
+            "recall": 0.8664
+          }
+        },
+        "runtime_seconds": 10.9
+      },
+      {
+        "case_id": "BRATS_082",
+        "ref_volume_cm3": 140.9,
+        "pred_volume_cm3": 161.51,
+        "volume_error_pct": 14.6,
+        "dice_whole_tumor": 0.9028,
+        "recall": 0.9688,
+        "precision": 0.8452,
+        "seed_inside_whole_tumor": true,
+        "seed_z": 11.386,
+        "grow_threshold_z": 1.35,
+        "subregion_recall": {
+          "edema": {
+            "ref_volume_cm3": 21.18,
+            "recall": 0.8204
+          },
+          "non_enhancing": {
+            "ref_volume_cm3": 3.0,
+            "recall": 0.9416
+          },
+          "enhancing": {
+            "ref_volume_cm3": 116.73,
+            "recall": 0.9964
+          }
+        },
+        "runtime_seconds": 11.1
+      }
+    ]
+  }
+}
