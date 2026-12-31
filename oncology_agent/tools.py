@@ -4,11 +4,21 @@ State is per-session and per-patient. Survival outcome columns are never
 returned to the model. Tool results are JSON-serializable dicts; errors are
 returned as {"error": ...} so the model can recover by calling the
 prerequisite tool.
+
+``dispatch`` is the model-facing boundary and enforces, in code rather than
+by prompt: an explicit tool allowlist (no attribute lookup by model-supplied
+name), exactly one ``patient_id`` argument matching ``LUNG1-<3 digits>``,
+and -- when constructed with ``bound_patient_id`` -- that the argument is
+the bound patient. Dispatch errors are sanitized: exception text, file
+paths, and model-supplied names/values are not echoed back to the model.
+Direct method calls remain a trusted in-process API for tests and scripts.
 """
 from __future__ import annotations
 
 import csv
 import json
+import logging
+import re
 import statistics
 import time
 
@@ -37,6 +47,18 @@ KEY_FEATURES = [
 ]
 
 OUTCOME_COLUMNS = {"Survival.time", "deadstatus.event"}
+
+# TCIA NSCLC-Radiomics PatientIDs in this cohort look like LUNG1-001.
+# Anything else (including prompt-injection text) is rejected before it can
+# reach a prompt, a file path, or a tool implementation.
+PATIENT_ID_RE = re.compile(r"^LUNG1-\d{3}$")
+
+logger = logging.getLogger(__name__)
+
+
+def is_valid_patient_id(patient_id: object) -> bool:
+    """True iff ``patient_id`` is a string of the form ``LUNG1-<3 digits>``."""
+    return isinstance(patient_id, str) and PATIENT_ID_RE.match(patient_id) is not None
 
 
 def tool_declarations() -> list[dict]:
@@ -103,25 +125,60 @@ def tool_declarations() -> list[dict]:
 class OncologyTools:
     """Stateful per-patient tool implementations behind the agent."""
 
-    def __init__(self, paths: Paths):
+    def __init__(self, paths: Paths, bound_patient_id: str | None = None):
+        if bound_patient_id is not None and not is_valid_patient_id(bound_patient_id):
+            raise ValueError("bound_patient_id must match LUNG1-<3 digits>")
         self.paths = paths
+        self.bound_patient_id = bound_patient_id
         self.scorer = CoxScorer(paths.cox_models_json)
         self.distributions = json.loads(
             paths.cohort_distributions_json.read_text(encoding="utf-8")
         )
         self.state: dict[str, dict] = {}
+        # Explicit allowlist: only these six operations are reachable through
+        # dispatch, whatever name the model supplies. No getattr dispatch, so
+        # a future public method is not exposed by accident.
+        self._tool_impls = {
+            "load_patient": self.load_patient,
+            "extract_features_from_dicom": self.extract_features_from_dicom,
+            "cox_risk_score": self.cox_risk_score,
+            "cohort_percentile": self.cohort_percentile,
+            "segment_tumor_auto": self.segment_tumor_auto,
+            "generate_report": self.generate_report,
+        }
 
     # -- dispatch ---------------------------------------------------------
     def dispatch(self, name: str, args: dict) -> dict:
-        """Call a tool by name; errors return as {"error": ...} dicts."""
-        fn = getattr(self, name, None)
-        if fn is None or name.startswith("_") or name == "dispatch":
-            return {"error": f"unknown tool {name}"}
+        """Call an allowlisted tool; errors return as {"error": ...} dicts.
+
+        Argument shape, patient-id format, and patient binding are checked
+        before the implementation runs, and failures are sanitized error
+        codes -- no exception text or local paths reach the model.
+        """
+        fn = self._tool_impls.get(name) if isinstance(name, str) else None
+        if fn is None:
+            return {"error": "unknown tool", "error_code": "unknown_tool"}
+        if not isinstance(args, dict) or set(args) != {"patient_id"}:
+            return {"error": "tool arguments must be exactly {patient_id}",
+                    "error_code": "invalid_tool_arguments"}
+        patient_id = args["patient_id"]
+        if not is_valid_patient_id(patient_id):
+            return {"error": "patient_id must match LUNG1-<3 digits>",
+                    "error_code": "invalid_patient_id"}
+        if self.bound_patient_id is not None and patient_id != self.bound_patient_id:
+            return {"error": "patient_id does not match the bound patient",
+                    "error_code": "patient_mismatch"}
         started = time.time()
         try:
-            result = fn(**(args or {}))
-        except Exception as e:  # surfaced to the model for recovery
-            return {"error": f"{type(e).__name__}: {e}"}
+            result = fn(patient_id)
+        except Exception:  # details stay in the local log, not the prompt
+            logger.exception("tool %s failed", name)
+            return {"error": "tool execution failed",
+                    "error_code": "tool_execution_failed"}
+        if not isinstance(result, dict):
+            logger.error("tool %s returned a non-dict result", name)
+            return {"error": "tool execution failed",
+                    "error_code": "tool_execution_failed"}
         result["_elapsed_seconds"] = round(time.time() - started, 2)
         return result
 
