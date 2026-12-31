@@ -1,7 +1,12 @@
 """Agent tools: the operations Gemini can call.
 
-State is per-session and per-patient. Survival outcome columns are never
-returned to the model. Tool results are JSON-serializable dicts; errors are
+State is per-session and per-patient. Clinical data reaches the model
+through an allowlist only (age, gender, histology, T/N/M, overall
+stage): outcome variants, identifiers, and free-text columns in the
+clinical table are dropped, never returned, and duplicate PatientID
+rows are an error (Patch B, plan item 13 / F-6). Tool results are
+JSON-serializable dicts (non-finite features are reported as missing,
+never as bare NaN/Infinity); errors are
 returned as {"error": ...} so the model can recover by calling the
 prerequisite tool.
 
@@ -18,12 +23,13 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import math
 import re
 import statistics
 import time
 
 from .config import Paths
-from .cox import CoxScorer, percentile_of
+from .cox import CoxScorer, clinical_values, percentile_of
 from .dicom_features import extract_features
 from .segmentation import (
     dice_score,
@@ -46,7 +52,75 @@ KEY_FEATURES = [
     ("glcm_homogeneity_mean", "GLCM homogeneity"),
 ]
 
-OUTCOME_COLUMNS = {"Survival.time", "deadstatus.event"}
+# Clinical allowlist: the only columns that may reach the model, in
+# transcript order. Everything else in the table -- survival outcomes
+# under any name, PatientName/MRN/other identifiers, free-text notes --
+# is dropped at load. PatientID itself is not echoed inside the
+# clinical dict; the bound id travels as the top-level patient_id.
+CLINICAL_ALLOWLIST = (
+    "age",
+    "clinical.T.Stage",
+    "Clinical.N.Stage",
+    "Clinical.M.Stage",
+    "Overall.Stage",
+    "Histology",
+    "gender",
+)
+
+# Histology is free text in the source table; only canonical categories
+# reach the model, so a crafted value cannot inject instructions or
+# numbers that then ground a report. Unrecognized non-empty values
+# become "unknown" rather than passing through verbatim.
+_HISTOLOGY_CANONICAL = (
+    ("adenosquamous", "adenosquamous"),
+    ("adenocarcinoma", "adenocarcinoma"),
+    ("adeno", "adenocarcinoma"),
+    ("squamous", "squamous cell"),
+    ("large cell", "large cell"),
+    ("large-cell", "large cell"),
+    ("small cell", "small cell"),
+    ("carcinoid", "carcinoid"),
+    ("sarcomatoid", "sarcomatoid"),
+    ("not otherwise specified", "nos"),
+    ("nos", "nos"),
+)
+_OVERALL_STAGE_RE = re.compile(r"^(0|I{1,3}|IV)[abc]?$", re.IGNORECASE)
+
+
+def _canonical_histology(value: object) -> str:
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    for needle, canonical in _HISTOLOGY_CANONICAL:
+        if needle in text:
+            return canonical
+    return "unknown"
+
+
+def _allowlisted_clinical(row: dict) -> dict:
+    """Project a raw clinical row onto the allowlist, values sanitized.
+
+    Numeric fields keep their source string only when it parses as a
+    finite number (otherwise missing, ``""``); gender/histology/overall
+    stage are canonicalized. Range validation of present age/T/N/M is
+    done by ``clinical_values`` in ``load_patient``.
+    """
+    clinical = {}
+    for column in CLINICAL_ALLOWLIST:
+        raw = str(row.get(column) or "").strip()
+        if column in ("age", "clinical.T.Stage", "Clinical.N.Stage",
+                      "Clinical.M.Stage"):
+            try:
+                clinical[column] = raw if math.isfinite(float(raw)) else ""
+            except ValueError:
+                clinical[column] = ""
+        elif column == "gender":
+            clinical[column] = raw.lower() if raw.lower() in ("male", "female") else ""
+        elif column == "Histology":
+            clinical[column] = _canonical_histology(raw)
+        elif column == "Overall.Stage":
+            clinical[column] = raw if _OVERALL_STAGE_RE.match(raw) else ""
+    return clinical
 
 # TCIA NSCLC-Radiomics PatientIDs in this cohort look like LUNG1-001.
 # Anything else (including prompt-injection text) is rejected before it can
@@ -122,6 +196,28 @@ def tool_declarations() -> list[dict]:
     ]
 
 
+def _input_quality_caveat(cox: dict) -> str:
+    """Required disclosure of imputed/clipped inputs, from scorer flags.
+
+    Counts and feature names come from the scorer output the model
+    already received, so disclosing them introduces no new numbers.
+    """
+    parts = []
+    for name in ("clinical", "clinical_plus_imaging"):
+        model = cox.get(name, {})
+        imputed = model.get("imputed_features", [])
+        clipped = model.get("clipped_features", [])
+        parts.append(
+            f"{name} model: {model.get('n_imputed', 0)} imputed"
+            + (f" ({', '.join(imputed)})" if imputed else "")
+            + f", {model.get('n_clipped', 0)} clipped to the training "
+              "1/99% range"
+            + (f" ({', '.join(clipped)})" if clipped else ""))
+    return ("Input quality disclosure (state this in Limitations): "
+            + "; ".join(parts)
+            + ". Imputed values are training medians, not measurements.")
+
+
 class OncologyTools:
     """Stateful per-patient tool implementations behind the agent."""
 
@@ -187,25 +283,58 @@ class OncologyTools:
 
     # -- tools ------------------------------------------------------------
     def load_patient(self, patient_id: str) -> dict:
+        """Load allowlisted clinical fields; error on duplicate rows.
+
+        Duplicate PatientID rows are ambiguous (training dedup and a
+        first-row read can disagree on the same patient), so they fail
+        closed instead of silently taking the first. Present-but-out-
+        of-range age/T/N/M likewise raise via ``clinical_values``.
+        """
+        matches = []
         with open(self.paths.clinical_csv, newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 if row.get("PatientID") == patient_id:
-                    clinical = {k: v for k, v in row.items() if k not in OUTCOME_COLUMNS}
-                    self._patient(patient_id)["clinical"] = clinical
-                    return {"patient_id": patient_id, "clinical": clinical,
-                            "note": "survival outcome withheld from the agent"}
-        return {"error": f"patient {patient_id} not in clinical table"}
+                    matches.append(row)
+        if not matches:
+            return {"error": f"patient {patient_id} not in clinical table"}
+        if len(matches) > 1:
+            raise ValueError(
+                f"{patient_id}: {len(matches)} clinical rows for one PatientID; "
+                "refusing to pick one")
+        clinical = _allowlisted_clinical(matches[0])
+        clinical_values(clinical)  # range validation; raises on invalid present values
+        self._patient(patient_id)["clinical"] = clinical
+        return {"patient_id": patient_id, "clinical": clinical,
+                "note": "survival outcome withheld from the agent"}
 
     def extract_features_from_dicom(self, patient_id: str) -> dict:
         features, meta = extract_features(self.paths, patient_id)
         state = self._patient(patient_id)
         state["features"] = features
         state["dicom_meta"] = meta
-        key = {col: round(float(features[col]), 4) for col, _ in KEY_FEATURES}
+        # Non-finite features (e.g. GLCM on a tiny mask) are missing,
+        # reported as None + named -- never serialized as bare NaN and
+        # never presented as a measured value. The scorer median-imputes
+        # and flags them by name.
+        key = {}
+        missing_key = []
+        for col, _ in KEY_FEATURES:
+            value = float(features[col])
+            if math.isfinite(value):
+                key[col] = round(value, 4)
+            else:
+                key[col] = None
+                missing_key.append(col)
+        nonfinite = sorted(
+            col for col, value in features.items()
+            if not math.isfinite(float(value)))
         return {
             "patient_id": patient_id,
             "n_features_extracted": len(features),
             "key_features": key,
+            "missing_key_features": missing_key,
+            "n_nonfinite_features": len(nonfinite),
+            "nonfinite_features": nonfinite,
             "dicom": {k: meta[k] for k in
                       ("ct_slices_present", "roi_names", "mask_voxels", "median_hu_in_mask")},
         }
@@ -229,12 +358,23 @@ class OncologyTools:
         for col, label in KEY_FEATURES:
             dist = sorted(self.distributions["features"][col])
             value = float(state["features"][col])
-            out[col] = {
-                "label": label,
-                "value": round(value, 4),
-                "cohort_percentile": round(percentile_of(dist, value), 1),
-                "cohort_median": round(statistics.median(dist), 4),
-            }
+            if math.isfinite(value):
+                out[col] = {
+                    "label": label,
+                    "value": round(value, 4),
+                    "cohort_percentile": round(percentile_of(dist, value), 1),
+                    "cohort_median": round(statistics.median(dist), 4),
+                    "missing": False,
+                }
+            else:
+                # Missing feature: no value, no percentile (not 0.0).
+                out[col] = {
+                    "label": label,
+                    "value": None,
+                    "cohort_percentile": None,
+                    "cohort_median": round(statistics.median(dist), 4),
+                    "missing": True,
+                }
         state["percentiles"] = out
         return {"patient_id": patient_id, "cohort_n": self.distributions["n"],
                 "key_feature_percentiles": out}
@@ -289,6 +429,7 @@ class OncologyTools:
                 "Implications for clinical trial design", "Limitations",
             ],
             "required_caveats": [
+                _input_quality_caveat(state["cox"]),
                 "Imaging features are a custom extraction, not PyRadiomics-standard",
                 "Historical fold-mean C-index: clinical-only 0.554, "
                 "clinical+imaging 0.608; pooled OOF in the volume-centered "

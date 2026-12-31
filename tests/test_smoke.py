@@ -35,8 +35,12 @@ def test_cox_scorer_shape():
         "age": "70", "clinical.T.Stage": "2", "Clinical.N.Stage": "1",
         "Clinical.M.Stage": "0", "gender": "male",
     }
-    # All imaging features missing -> median imputation path.
-    scores = scorer.score(clinical, {})
+    # Median imaging features (complete input). Entirely missing
+    # imaging is rejected (Patch B); see test_patch_b_input_integrity.py.
+    model = scorer.payload["models"]["clinical_plus_imaging"]
+    features = {f: model["preprocessor"]["median"][i]
+                for i, f in enumerate(model["features"])}
+    scores = scorer.score(clinical, features)
     for name in ("clinical", "clinical_plus_imaging"):
         assert 0.0 <= scores[name]["cohort_percentile"] <= 100.0
         assert scores[name]["hazard_ratio_vs_median"] > 0

@@ -167,8 +167,14 @@ def check_cox_scoring() -> None:
     scorer = CoxScorer(REPO / "models" / "cox_models.json")
     clinical = {"age": "70", "clinical.T.Stage": "2", "Clinical.N.Stage": "1",
                 "Clinical.M.Stage": "0", "gender": "male"}
-    first = scorer.score(clinical, {})
-    second = scorer.score(clinical, {})
+    # Complete synthetic input at training medians. Entirely missing
+    # imaging is rejected by the scorer (Patch B input integrity), so
+    # the determinism check no longer scores an all-imputed patient.
+    model = scorer.payload["models"]["clinical_plus_imaging"]
+    features = {f: model["preprocessor"]["median"][i]
+                for i, f in enumerate(model["features"])}
+    first = scorer.score(clinical, features)
+    second = scorer.score(clinical, features)
     deterministic = first == second
     print(f"[{'PASS' if deterministic else 'FAIL'}] Cox scoring is deterministic")
     if not deterministic:

@@ -7,6 +7,27 @@ Pooled OOF values in the later volume-centered protocol are clinical
 0.5496 and clinical+radiomics 0.6064; radiomics beyond clinical +
 log-volume is not established. See results/modeling_results.json and
 results/volume_centered_summary.md.
+
+Input-integrity contract (Patch B, plan items 25-26):
+
+* Missing/unparseable values follow the frozen training preprocessor
+  only: median-impute, then clip to the training 1/99% range, then
+  standardize. Every imputed/clipped feature is reported by name and
+  count per model -- imputation is never silent.
+* Missing M stage is missing (NaN -> median-imputed and flagged), not
+  M0. (Previously missing/unparseable M silently became 0.0, so scores
+  for M-missing patients change; complete-input scores are unchanged.)
+* Present-but-invalid clinical values are rejected, not imputed/clipped
+  into plausibility: age must be in (0, 120] years, T an integer 0-4,
+  N an integer 0-3, M an integer 0-1. Unit-suspect values (age 840
+  months, age 9999) therefore error instead of scoring.
+* ``_num`` rejects booleans and non-finite values (``inf``/``nan`` in
+  any spelling) as missing. Deliberately unparsed forms -- ``"T2"``,
+  ``"70 years"``, gender ``"M"`` -- are likewise missing-and-flagged,
+  never silently coerced.
+* Entirely missing input is rejected: all five clinical values missing,
+  or no finite imaging feature at all, raises ``ValueError`` instead of
+  returning a median-patient score dressed as a patient score.
 """
 from __future__ import annotations
 
@@ -14,31 +35,85 @@ import json
 import math
 from pathlib import Path
 
+CLINICAL_FEATURES = ("age", "T_stage", "N_stage", "M_stage_binary", "gender_male")
+
 
 def _num(value: object) -> float:
-    """Parse a float, returning NaN for missing/unparseable values."""
+    """Parse a finite float; NaN for missing/unparseable/non-finite.
+
+    Booleans are not numbers here (``True`` must not become T stage 1),
+    and ``inf``/``nan`` -- numeric or string -- are missing, not values
+    to be clipped into the training range.
+    """
+    if isinstance(value, bool) or value is None:
+        return float("nan")
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return float("nan")
     try:
-        return float(value)
+        parsed = float(value)
     except (TypeError, ValueError):
         return float("nan")
+    return parsed if math.isfinite(parsed) else float("nan")
+
+
+def _validate_clinical_range(name: str, value: float, lo: float, hi: float,
+                             *, integer: bool = False,
+                             lo_exclusive: bool = False) -> float:
+    """Reject a present-but-implausible clinical value; pass NaN through.
+
+    Missing (NaN) is handled by the frozen imputation contract and
+    flagged in the score output. A present value outside its clinical
+    range is a data error (wrong unit, wrong column, corrupt row) and
+    must not be clipped into a plausible-looking score.
+    """
+    if value != value:  # missing: imputed + flagged downstream
+        return value
+    below = value <= lo if lo_exclusive else value < lo
+    if below or value > hi or (integer and value != int(value)):
+        kind = "integer " if integer else ""
+        bound = f"({lo:g}, {hi:g}]" if lo_exclusive else f"[{lo:g}, {hi:g}]"
+        raise ValueError(f"clinical {name}={value:g} outside valid {kind}range {bound}")
+    return value
 
 
 def clinical_values(clinical: dict) -> dict[str, float]:
-    """Feature construction must match the training pipeline."""
-    m = _num(clinical.get("Clinical.M.Stage"))
+    """Feature construction must match the training pipeline.
+
+    Raises ``ValueError`` for present-but-out-of-range age/T/N/M.
+    Missing M is NaN (median-imputed + flagged by the scorer), not M0.
+    """
+    if not isinstance(clinical, dict):
+        raise ValueError("clinical must be a dict")
+    age = _validate_clinical_range(
+        "age", _num(clinical.get("age")), 0, 120, lo_exclusive=True)
+    t_stage = _validate_clinical_range(
+        "T_stage", _num(clinical.get("clinical.T.Stage")), 0, 4, integer=True)
+    n_stage = _validate_clinical_range(
+        "N_stage", _num(clinical.get("Clinical.N.Stage")), 0, 3, integer=True)
+    m_stage = _validate_clinical_range(
+        "M_stage", _num(clinical.get("Clinical.M.Stage")), 0, 1, integer=True)
     gender = str(clinical.get("gender", "")).strip().lower()
     return {
-        "age": _num(clinical.get("age")),
-        "T_stage": _num(clinical.get("clinical.T.Stage")),
-        "N_stage": _num(clinical.get("Clinical.N.Stage")),
-        "M_stage_binary": 1.0 if (m == m and m > 0) else 0.0,
+        "age": age,
+        "T_stage": t_stage,
+        "N_stage": n_stage,
+        "M_stage_binary": float("nan") if m_stage != m_stage else float(m_stage > 0),
         "gender_male": 1.0 if gender == "male" else (0.0 if gender == "female" else float("nan")),
     }
 
 
 def percentile_of(sorted_values: list[float], value: float) -> float:
-    """Percentile (0-100) of value within sorted_values; NaN if empty."""
-    if not sorted_values:
+    """Percentile (0-100) of value within sorted_values.
+
+    NaN if the reference is empty, the value is non-finite, or any
+    reference value is non-finite: a missing feature has no percentile,
+    it is not "lowest in cohort" (0.0).
+    """
+    if not sorted_values or not math.isfinite(value):
+        return float("nan")
+    if any(not math.isfinite(x) for x in sorted_values):
         return float("nan")
     return 100.0 * sum(1 for x in sorted_values if x <= value) / len(sorted_values)
 
@@ -54,18 +129,40 @@ class CoxScorer:
 
         Missing values are median-imputed and all inputs are clipped to
         the training 1/99% range before standardization, matching the
-        training preprocessor. Also returns imaging_percentile_shift.
+        training preprocessor; each model's result reports
+        ``n_imputed``/``imputed_features`` and
+        ``n_clipped``/``clipped_features`` so consumers must disclose
+        them. Also returns imaging_percentile_shift.
+
+        Raises ``ValueError`` when a present clinical value is out of
+        range, when all clinical values are missing, or when no finite
+        imaging feature is provided at all.
         """
+        if not isinstance(features, dict):
+            raise ValueError("features must be a dict")
         clin = clinical_values(clinical)
+        if all(clin[name] != clin[name] for name in CLINICAL_FEATURES):
+            raise ValueError("all clinical values missing/invalid; refusing to score")
+        combined = self.payload["models"]["clinical_plus_imaging"]["features"]
+        imaging_names = [f for f in combined if f not in clin]
+        if not any(_num(features.get(f)) == _num(features.get(f)) for f in imaging_names):
+            raise ValueError(
+                "no finite imaging features provided; refusing to score "
+                "the clinical+imaging model on imputed imaging alone")
         results = {}
         for name, model in self.payload["models"].items():
             prep = model["preprocessor"]
             score = 0.0
+            imputed: list[str] = []
+            clipped_names: list[str] = []
             for i, feat in enumerate(model["features"]):
                 raw = clin[feat] if feat in clin else _num(features.get(feat))
-                if raw != raw:  # NaN -> training median impute
+                if raw != raw:  # NaN -> training median impute, flagged
+                    imputed.append(feat)
                     raw = prep["median"][i]
                 clipped = min(max(raw, prep["clip_lo_1pct"][i]), prep["clip_hi_99pct"][i])
+                if clipped != raw:
+                    clipped_names.append(feat)
                 z = (clipped - prep["mean"][i]) / prep["sd"][i]
                 score += z * model["beta"][i]
             cohort = sorted(model["cohort_risk_scores"])
@@ -76,6 +173,11 @@ class CoxScorer:
                     math.exp(score - model["cohort_risk_median"]), 3
                 ),
                 "cv_c_index": self.payload["cv_c_index_reference"].get(name),
+                "n_features": len(model["features"]),
+                "n_imputed": len(imputed),
+                "imputed_features": imputed,
+                "n_clipped": len(clipped_names),
+                "clipped_features": clipped_names,
             }
         c = results["clinical"]["cohort_percentile"]
         ci = results["clinical_plus_imaging"]["cohort_percentile"]

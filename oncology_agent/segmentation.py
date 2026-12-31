@@ -64,12 +64,11 @@ contours, GPU inference, prospective validation); see README.
 """
 from __future__ import annotations
 
-import glob
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .dicom_features import patient_series
+from .dicom_features import load_validated_series, rasterize_rtstruct_mask
 
 if TYPE_CHECKING:
     from .config import Paths
@@ -84,46 +83,12 @@ def load_ct_and_rtstruct_mask(
     Mirrors the loading in dicom_features.extract_features so masks are
     directly comparable with the training features.
     """
-    import pydicom
-    from skimage.draw import polygon as draw_polygon
-
-    ct_dir, rt_file, meta = patient_series(paths, patient_id)
-    files = sorted(glob.glob(str(ct_dir / "*.dcm")))
-    slices = [pydicom.dcmread(f) for f in files]
-    slices.sort(
-        key=lambda d: float(d.ImagePositionPatient[2])
-        if hasattr(d, "ImagePositionPatient")
-        else int(getattr(d, "InstanceNumber", 0))
-    )
-    sop = {str(d.SOPInstanceUID): i for i, d in enumerate(slices)}
-    rt = pydicom.dcmread(str(rt_file))
-    names = {int(x.ROINumber): str(x.ROIName) for x in rt.StructureSetROISequence}
+    # Same DICOM identity validation as feature extraction (Patch B):
+    # PatientID/SeriesInstanceUID/Modality/SOP uniqueness are verified
+    # against the bound patient and series list before any mask is built.
+    slices, rt, meta = load_validated_series(paths, patient_id)
+    mask, used = rasterize_rtstruct_mask(slices, rt, patient_id)
     d0 = slices[0]
-    mask = np.zeros((int(d0.Rows), int(d0.Columns), len(slices)), bool)
-    used: list[str] = []
-    for rc in rt.ROIContourSequence:
-        name = names.get(int(rc.ReferencedROINumber), "")
-        if not any(k in name.lower() for k in ("gtv", "tumor", "tumour")):
-            continue
-        used.append(name)
-        for contour in getattr(rc, "ContourSequence", []):
-            try:
-                uid = str(contour.ContourImageSequence[0].ReferencedSOPInstanceUID)
-            except Exception:
-                continue
-            if uid not in sop:
-                continue
-            z = sop[uid]
-            d = slices[z]
-            ipp = np.array(d.ImagePositionPatient, float)
-            ps = np.array(d.PixelSpacing, float)
-            pts = np.array(contour.ContourData, float).reshape(-1, 3)
-            col = (pts[:, 0] - ipp[0]) / ps[1]
-            row = (pts[:, 1] - ipp[1]) / ps[0]
-            rr, cc = draw_polygon(row, col, shape=(int(d0.Rows), int(d0.Columns)))
-            mask[rr, cc, z] = True
-    if not used:
-        raise ValueError(f"{patient_id}: no GTV/tumor ROI in RTSTRUCT")
     vol = np.stack(
         [
             d.pixel_array.astype(np.float32) * float(getattr(d, "RescaleSlope", 1))

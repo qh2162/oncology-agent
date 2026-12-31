@@ -46,7 +46,14 @@ def test_percentile_of_edges():
 
 def test_cox_scorer_deterministic_and_clipped():
     scorer = CoxScorer(REPO / "models" / "cox_models.json")
-    assert scorer.score(CLINICAL, {}) == scorer.score(CLINICAL, {})
+    model = scorer.payload["models"]["clinical_plus_imaging"]
+    median_features = {f: model["preprocessor"]["median"][i]
+                       for i, f in enumerate(model["features"])}
+    assert scorer.score(CLINICAL, median_features) == scorer.score(
+        CLINICAL, median_features)
+    # Entirely missing imaging is rejected, not median-scored (Patch B).
+    with pytest.raises(ValueError, match="no finite imaging"):
+        scorer.score(CLINICAL, {})
     # Extreme imaging values are clipped to the training 1/99% range, so
     # absurd inputs cannot produce absurd scores.
     extreme = {f: 1e12 for f in scorer.payload["models"]["clinical_plus_imaging"]["features"]}
