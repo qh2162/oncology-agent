@@ -1,0 +1,101 @@
+{
+  "title": "Volume-centered scientific update (Phase 3D/3E/4B-1)",
+  "date": "2026-12-31",
+  "aggregate_only": true,
+  "participant_level_data_included": false,
+  "phase3d_internal_oof": {
+    "cohort": "TCIA NSCLC-Radiomics primary cohort",
+    "n": 422,
+    "events": 373,
+    "protocol": "reproduction (historical lambda grid); shared seed-42 outer folds; patient-level paired bootstrap 1000 replicates, seed 20261229",
+    "pooled_oof_c": {
+      "M1_clinical": 0.5496,
+      "M2_log_volume_alone": 0.607,
+      "M3_clinical_plus_log_volume": 0.5975,
+      "M5_clinical_plus_custom46_radiomics": 0.6064
+    },
+    "paired_deltas": {
+      "M5_minus_M1": {
+        "delta_c": 0.0568,
+        "ci95": [
+          0.018,
+          0.094
+        ]
+      },
+      "M5_minus_M3": {
+        "delta_c": 0.0088,
+        "ci95": [
+          -0.016,
+          0.034
+        ],
+        "ci_includes_zero": true
+      },
+      "M3_minus_M1": {
+        "delta_c": 0.048,
+        "ci95": [
+          0.02,
+          0.076
+        ]
+      }
+    },
+    "harmonized_sensitivity": {
+      "M5_pooled_oof_c": 0.5973,
+      "M5_minus_M3_delta_c": -0.0003,
+      "ci95": [
+        -0.029,
+        0.03
+      ]
+    },
+    "interpretation": "Clinical + radiomics showed higher observed internal discrimination than clinical alone; radiomics beyond clinical + log-volume is not established. Log-volume alone showed similar observed discrimination to clinical + 46-feature radiomics; this is not an equivalence finding. The pattern is consistent with a volume-centered imaging signal as a research hypothesis; it does not establish that non-volume features lack prognostic value.",
+    "bootstrap_note": "Paired intervals are from a patient-level bootstrap conditional on fixed out-of-fold predictions and do not capture full retraining variability."
+  },
+  "phase3e_procova_v2_simulation": {
+    "status": "Conditional simulation findings under prespecified DGPs; not demonstrated clinical-trial benefits.",
+    "required_n_80pct_power_hr_0.75": {
+      "main_strong_volume": {
+        "P0_unadjusted": 656,
+        "P3_clinical_logvolume": 618,
+        "P4_clinical_custom46": 602
+      },
+      "no_incremental_imaging": {
+        "P0_unadjusted": 642,
+        "P3_clinical_logvolume": 604,
+        "P4_clinical_custom46": 603
+      }
+    },
+    "interpretation": "Under the no-incremental-imaging DGP the estimated P4 advantage over P3 was 1 patient, consistent with no radiomics increment in the DGP; no material simulated advantage was produced. Required-N differences are conditional simulation estimates."
+  },
+  "phase4b1_external_reanalysis": {
+    "label": "Previously exposed external re-analysis - not untouched confirmatory validation.",
+    "cohort": "TCIA NSCLC Radiogenomics SEG subset",
+    "n": 144,
+    "deaths": 51,
+    "c_index": {
+      "M1_clinical": 0.6596,
+      "M2_log_volume_alone": 0.6177,
+      "M3_clinical_plus_log_volume": 0.6435,
+      "M5_clinical_plus_custom46_radiomics": 0.6369
+    },
+    "paired_deltas": {
+      "primary_M3_minus_M1": {
+        "delta_c": -0.0161,
+        "ci95": [
+          -0.09,
+          0.06
+        ]
+      },
+      "key_secondary_M5_minus_M3": {
+        "delta_c": -0.0066,
+        "ci95": [
+          -0.052,
+          0.041
+        ]
+      }
+    },
+    "predicted_to_observed_mortality_ratio_range_across_models_and_horizons": [
+      2.1,
+      2.8
+    ],
+    "interpretation": "No imaging increment is demonstrated externally. Absolute risk does not transport for any model: 2.1-2.8x mortality overprediction. Equivalence is not established; small benefits or harms remain compatible with the data."
+  }
+}

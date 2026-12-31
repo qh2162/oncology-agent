@@ -190,6 +190,28 @@ signal itself is weak in this early-stage case-mix. Detail:
 section) and
 [`results/external_validation_adaptation.json`](results/external_validation_adaptation.json).
 
+### Volume-centered update (2026-12-31)
+
+A later volume-centered re-analysis is summarized in
+[`results/volume_centered_summary.md`](results/volume_centered_summary.md)
+(machine-readable: `results/volume_centered_summary.json`). Internal
+pooled OOF C (n=422): clinical 0.5496, log-volume alone 0.6070,
+clinical + log-volume 0.5975, clinical + 46-feature radiomics 0.6064.
+Radiomics beyond clinical + log-volume is not established
+(M5 vs M3 +0.0088, 95% CI [-0.016, 0.034], from a bootstrap
+conditional on fixed out-of-fold predictions, so full retraining
+variability is not captured); log-volume alone showed similar
+observed discrimination to clinical + radiomics (not an equivalence
+finding). In the previously exposed
+external re-analysis (n=144, 51 deaths; not untouched confirmatory
+validation) no imaging increment is demonstrated (M5 vs M3 -0.007
+[-0.052, 0.041]) and every locked model overpredicts mortality by
+2.1-2.8x. In the conditional PROCOVA v2 simulation, the radiomics
+estimated adjustment advantage was 1 patient (603 vs 604 required N)
+under the no-incremental-imaging scenario (a conditional simulation
+estimate). These results bound the imaging claim and do not replace
+the historical numbers above.
+
 ### Contrast cases (see `examples/`)
 
 - **LUNG1-001** (78.7y, stage IIIb): clinical-only percentile 98.3 →
