@@ -1,6 +1,15 @@
-"""Label-bound grounding for the agent's final report (audit F-1..F-4).
+"""Deterministic authoritative report + label-bound commentary gate.
 
-Design choice: hybrid, not pure template/slots for the model narrative.
+Authority model (Patch G): the deterministic evidence report assembled
+in code by :func:`build_deterministic_report` is the default and
+authoritative output. A model-written narrative is optional research
+commentary only, disabled by default in the agent; when explicitly
+enabled it is appended after the deterministic report under a
+non-authoritative heading and never replaces it. Mandatory caveats and
+the input-quality disclosure are emitted by code in the deterministic
+report, not requested from the model in a prompt.
+
+Label-bound grounding for that optional commentary (audit F-1..F-4):
 Tool outputs are first distilled into a typed :class:`EvidenceRecord`
 (one named field per deterministic quantity). Every numeric claim in the
 model-written narrative must then be *label-bound*: the label next to the
@@ -14,20 +23,22 @@ word limit) are fields with their own labels, so they cannot launder a
 dose, a lesion count, or a survival time.
 
 Structure is enforced too: the five required sections and the mandatory
-caveats must be present, treatment recommendations / probability-of-death
-style claims / survival-time speculation are rejected, and length is
-capped. When a narrative still fails after the agent's bounded
-re-prompts, :func:`build_fallback_report` assembles a clearly labelled
-deterministic report in code from the evidence record (the template/slots
-path), so the caller gets tool-faithful numbers instead of only an error;
-the agent keeps a fail-closed option for callers that prefer no report.
+caveats must be present, and treatment recommendations, unsupported
+clinical-validity / treatment-benefit / anatomical-finding / prognosis
+claims, probability-of-death style claims, and survival-time
+speculation are rejected; length is capped. When commentary still
+fails after the agent's bounded re-prompts, it is omitted and only the
+deterministic report is returned (or, fail-closed, no report).
 
-Residual limits, honestly: label binding is lexical. A number with no
-recognisable label is rejected (safe, but a legitimate phrasing can fall
-back), an unlabelled percentile that happens to equal some feature
-percentile can pass, and qualitative spin that avoids every deny-list
-phrase is not caught. The fallback report is the strong guarantee; the
-narrative gate is a strict filter in front of it, not a proof of meaning.
+Residual risk, stated plainly: lexical validation does not guarantee
+semantic factuality. Label binding and deny-list patterns are lexical
+checks. A number with no recognisable label is rejected (safe, but a
+legitimate phrasing can be omitted), an unlabelled percentile that
+happens to equal some feature percentile can pass, and qualitative
+spin or a false claim phrased to avoid every pattern is not caught.
+That is why commentary is non-authoritative and off by default: the
+deterministic report is the strong guarantee; the commentary gate is a
+strict filter, not a proof of meaning.
 """
 from __future__ import annotations
 
@@ -45,6 +56,28 @@ REQUIRED_SECTIONS = (
 )
 MAX_REPORT_WORDS = 600
 MAX_REPORT_CHARS = 20_000
+
+# Mandatory caveats emitted by code in every deterministic report.
+# These do not depend on the generate_report scaffold or on any model
+# prompt: if the scaffold is absent or altered, the authoritative
+# report still carries them. Wording is number-free so no scaffold
+# constant is needed to ground them.
+MANDATORY_CAVEATS = (
+    "Imaging features are a custom extraction, not "
+    "PyRadiomics-standard.",
+    "Predictive power is modest; radiomics beyond clinical+log-volume "
+    "is not established.",
+    "External locked-model validation did not demonstrate an imaging "
+    "increment.",
+    "For a training-cohort member this is an in-sample illustration "
+    "and the cohort percentile includes that patient.",
+    "C-index measures rank concordance and is not the "
+    "prognostic-covariate correlation rho; sample-size figures are "
+    "conditional simulation estimates, not demonstrated savings.",
+    "Research demo on public data, not clinical advice. Survival "
+    "outcomes are withheld; do not speculate about this patient's "
+    "actual survival.",
+)
 
 # Feature key -> label synonyms a narrative may use for that feature.
 FEATURE_SYNONYMS: dict[str, tuple[str, ...]] = {
@@ -387,6 +420,88 @@ _TREATMENT_RES = [
     re.compile(r"\brecommend\w*\b[^.\n]{0,40}\b(?:therapy|treatment)\b",
                re.IGNORECASE),
 ]
+# Unsupported qualitative claim categories (Patch G). The evidence
+# record contains scores, percentiles, and named feature values only:
+# it cannot support clinical-validity, treatment-benefit, anatomical,
+# or individual-prognosis claims, however they are phrased. These are
+# lexical deny patterns, not semantic verification (see module
+# docstring residual risk). Negated caveat phrasing ("not clinically
+# validated", "no treatment benefit demonstrated") is exempted in
+# _check_qualitative, except anatomical findings, where even an
+# asserted absence ("no pleural effusion") is an unsupported finding.
+_UNSUPPORTED_RES: dict[str, list[re.Pattern]] = {
+    "unsupported_clinical_validity": [
+        re.compile(r"\bclinically (?:validated|proven|useful|"
+                   r"actionable)\b", re.IGNORECASE),
+        re.compile(r"\b(?:validated|approved|cleared) for clinical "
+                   r"(?:use|practice|deployment)\b", re.IGNORECASE),
+        re.compile(r"\bready for clinical (?:use|practice|"
+                   r"deployment)\b", re.IGNORECASE),
+        re.compile(r"\b(?:proven|established|demonstrated) clinical "
+                   r"(?:validity|utility|benefit)\b", re.IGNORECASE),
+        re.compile(r"\bclinical (?:validity|utility) (?:is|has been) "
+                   r"(?:established|proven|demonstrated)\b",
+                   re.IGNORECASE),
+        re.compile(r"\b(?:safe and effective|effective) for "
+                   r"(?:patients|clinical use)\b", re.IGNORECASE),
+        re.compile(r"\bshould be used (?:clinically|in (?:clinical )?"
+                   r"practice|for (?:diagnosis|treatment))\b",
+                   re.IGNORECASE),
+        re.compile(r"\bdiagnos(?:es|tic accuracy|tic test)\b[^.\n]{0,30}"
+                   r"\b(?:accurat\w*|reliable|validated)\b",
+                   re.IGNORECASE),
+    ],
+    "unsupported_treatment_benefit": [
+        re.compile(r"\b(?:treatment|therapy|chemotherapy|"
+                   r"immunotherapy|radiotherapy|surgery|resection)\b"
+                   r"[^.\n]{0,40}\b(?:benefit\w*|improv\w+ survival|"
+                   r"extend\w* survival|prolong\w* survival|"
+                   r"effective|efficac\w*)\b", re.IGNORECASE),
+        re.compile(r"\b(?:benefit|respond) (?:from|to) (?:treatment|"
+                   r"therapy|chemotherapy|immunotherapy|radiotherapy)\b",
+                   re.IGNORECASE),
+        re.compile(r"\b(?:likely|expected|predicted) to (?:benefit|"
+                   r"respond)\b", re.IGNORECASE),
+        re.compile(r"\bsurvival benefit\b", re.IGNORECASE),
+        re.compile(r"\btreatment[- ]responsive\b", re.IGNORECASE),
+    ],
+    "unsupported_anatomical_finding": [
+        re.compile(r"\b(?:left|right) (?:upper|middle|lower) lobe\b",
+                   re.IGNORECASE),
+        re.compile(r"\b(?:pleural effusion|lymphadenopathy|"
+                   r"nodal involvement|chest[- ]wall invasion|"
+                   r"mediastinal invasion|vascular invasion|"
+                   r"cavitation|spiculation|ground[- ]glass|"
+                   r"consolidation|atelectasis|emphysema|"
+                   r"pneumothorax|pericardial effusion)\b",
+                   re.IGNORECASE),
+        re.compile(r"\b(?:brain|liver|bone|adrenal|lung) metastas\w*\b",
+                   re.IGNORECASE),
+        re.compile(r"\bmetastatic (?:lesions?|deposits?|spread) "
+                   r"(?:in|to)\b", re.IGNORECASE),
+        re.compile(r"\b(?:tumou?r|lesion|mass) (?:is )?(?:located|"
+                   r"situated) in\b", re.IGNORECASE),
+        re.compile(r"\bno (?:pleural effusion|lymphadenopathy|"
+                   r"metastases|metastasis|nodal involvement)\b",
+                   re.IGNORECASE),
+    ],
+    "unsupported_prognosis_claim": [
+        re.compile(r"\b(?:poor|good|favourable|favorable|excellent|"
+                   r"guarded|dire|grim) prognosis\b", re.IGNORECASE),
+        re.compile(r"\bprognosis (?:is|remains|looks)\b",
+                   re.IGNORECASE),
+        re.compile(r"\b(?:likely|expected|predicted) to (?:die|"
+                   r"progress|recur|relapse)\b", re.IGNORECASE),
+        re.compile(r"\b(?:high|low|elevated) risk of (?:death|dying|"
+                   r"progression|recurrence)\b", re.IGNORECASE),
+        re.compile(r"\bwill (?:die|progress|recur|relapse)\b",
+                   re.IGNORECASE),
+        re.compile(r"\bterminal(?:ly)? (?:ill|disease|cancer)?\b",
+                   re.IGNORECASE),
+        re.compile(r"\bpoor (?:outcome|survival) (?:is )?"
+                   r"(?:expected|likely|predicted)\b", re.IGNORECASE),
+    ],
+}
 _MODEL_PHRASE_RE = re.compile(
     r"clinical\s*\+\s*imaging|clinical-plus-imaging|clinical-only|"
     r"clinical alone|combined(?:\s+(?:model|risk|score))?|"
@@ -711,6 +826,25 @@ class _Validator:
                 self._add("treatment_recommendation",
                           detail="treatment/certainty directive language")
                 break
+        for code, patterns in _UNSUPPORTED_RES.items():
+            for pattern in patterns:
+                for match in pattern.finditer(self.cleaned):
+                    if code != "unsupported_anatomical_finding":
+                        # Negated caveats are the required honesty,
+                        # not the unsupported claim: "not clinically
+                        # validated", "no survival benefit shown".
+                        prefix = self.lower[
+                            max(0, match.start() - 50):match.start()]
+                        sentence_prefix = re.split(
+                            r"[.;\n]", prefix)[-1]
+                        if re.search(
+                                r"\b(?:not|no|never|n't|without|"
+                                r"unproven|undemonstrated)\b",
+                                sentence_prefix):
+                            continue
+                    self._add(code, detail="claim category is not "
+                              "supported by the evidence record")
+                    break
         # Demographics and histology must not flip the tool record.
         gender = (self.evidence.gender or "").lower()
         if gender in ("male", "female"):
@@ -1157,30 +1291,46 @@ def validate_report(text: str, evidence: EvidenceRecord,
                                                required_tools)
 
 
-# -- deterministic fallback report -------------------------------------------
+# -- deterministic authoritative report --------------------------------------
 def _fmt(value: float | None, decimals: int) -> str | None:
     if value is None:
         return None
     return f"{value:.{decimals}f}"
 
 
-def build_fallback_report(evidence: EvidenceRecord,
-                          rejection_codes: list[str]) -> str:
-    """Assemble a report in code from evidence (template/slots path).
+def build_deterministic_report(
+        evidence: EvidenceRecord,
+        rejection_codes: list[str] | None = None) -> str:
+    """Assemble the authoritative report in code from evidence.
 
-    Clearly labelled as deterministic and not model-written. Every number
-    is copied from a named evidence field with its label, so the result
-    passes :func:`validate_report` by construction; the agent verifies
-    that before returning it and fails closed if it does not.
+    This is the default output (Patch G): template/slots only, clearly
+    labelled deterministic and not model-written. Every number is
+    copied from a named evidence field with its label, mandatory
+    caveats (:data:`MANDATORY_CAVEATS`) and the input-quality
+    disclosure are emitted by code regardless of scaffold or prompt,
+    and the result passes :func:`validate_report` by construction;
+    the agent verifies that before returning it and fails closed if
+    it does not. ``rejection_codes`` is set only when optional model
+    commentary was enabled and rejected, in which case the commentary
+    is omitted and the rejection is disclosed here.
     """
-    codes = ", ".join(rejection_codes) or "validation_failed"
+    if rejection_codes:
+        provenance = (
+            "Optional model commentary was rejected by code validation ("
+            + ", ".join(rejection_codes)
+            + ") and is omitted; this report was assembled in code "
+            "directly from tool outputs and was not written by the model.")
+    else:
+        provenance = (
+            "This report was assembled in code directly from tool "
+            "outputs and was not written by the model. Any model "
+            "commentary, if separately enabled, is non-authoritative "
+            "research commentary and does not replace this report.")
     lines = [
         f"# Prognostic report: {evidence.patient_id}",
         "",
-        "> **Deterministic fallback report.** The model-written narrative "
-        "was rejected by code validation (" + codes + "); this report was "
-        "assembled in code directly from tool outputs and was not written "
-        "by the model.",
+        "> **Deterministic evidence report (authoritative).** "
+        + provenance,
         "",
         "## Case summary",
     ]
@@ -1271,8 +1421,6 @@ def build_fallback_report(evidence: EvidenceRecord,
         "conditional simulation estimates, not demonstrated savings.",
         "",
         "## Limitations",
-        "- Imaging features are a custom extraction, not "
-        "PyRadiomics-standard.",
     ]
     c_bits = []
     if evidence.clinical.cv_c_index is not None:
@@ -1282,32 +1430,40 @@ def build_fallback_report(evidence: EvidenceRecord,
         c_bits.append("clinical+imaging C-index " + str(
             _fmt(evidence.clinical_plus_imaging.cv_c_index, 3)))
     if c_bits:
-        lines.append("- Cross-validated " + ", ".join(c_bits)
-                     + "; predictive power is modest.")
-    else:
-        lines.append("- Predictive power is modest.")
-    lines.append(
-        "- C-index measures rank concordance and is not the "
-        "prognostic-covariate correlation rho; sample-size figures are "
-        "conditional simulation estimates, not demonstrated savings.")
+        lines.append("- Cross-validated " + ", ".join(c_bits) + ".")
+    # Mandatory caveats and the input-quality disclosure are emitted
+    # by code here, unconditionally: they do not depend on the
+    # generate_report scaffold, a prompt, or model compliance. The
+    # scorer disclosure is verbatim when present (Patch F); its
+    # absence is itself disclosed rather than silently omitted.
+    for caveat in MANDATORY_CAVEATS:
+        lines.append("- " + caveat)
     if evidence.input_quality_disclosure:
         lines.append("- Input quality disclosure: "
                      + evidence.input_quality_disclosure)
+    else:
+        lines.append(
+            "- Input quality disclosure: unavailable from tool "
+            "outputs; imputed/clipped status and M-stage status are "
+            "unverified and must not be assumed observed.")
+    # Scaffold caveats are code-supplied constants too, but every
+    # theme they cover is already stated above in mandatory form;
+    # repeating them verbatim (with their scaffold numbers) pushed
+    # the report over the word cap once the full input-quality
+    # disclosure is included, so only non-duplicative scaffold
+    # caveats are appended.
+    covered = (
+        "input quality disclosure", "custom extraction",
+        "historical fold-mean", "external locked-model",
+        "the locked model was fit", "c-index is not",
+        "research demo on public data",
+        "if segment_tumor_auto was called",
+    )
     for caveat in evidence.scaffold_caveats:
-        # Skip scaffold caveats this report already states in its own
-        # deterministic lines (disclosure above; custom-extraction,
-        # C-index/rho, research-demo, and segmentation lines below).
-        # Repeating them verbatim pushed the fallback over the
-        # 600-word cap once the full input-quality disclosure (every
-        # imputed/clipped feature by name) is included.
         if evidence.input_quality_disclosure and \
                 evidence.input_quality_disclosure in caveat:
             continue
-        if caveat.startswith((
-                "Imaging features are a custom extraction",
-                "C-index is not the prognostic-covariate",
-                "Research demo on public data",
-                "If segment_tumor_auto was called")):
+        if caveat.lower().startswith(covered):
             continue
         lines.append("- " + caveat + ".")
     if evidence.dice_eval_median is not None:
@@ -1319,8 +1475,12 @@ def build_fallback_report(evidence: EvidenceRecord,
             "tuned-on-sample median Dice "
             f"{_fmt(evidence.dice_eval_median, 3)}{cases}, not a clinical "
             "contour.")
-    lines.append(
-        "- Research demo on public data, not clinical advice. Survival "
-        "outcomes are withheld; do not speculate about this patient's "
-        "actual survival.")
     return "\n".join(lines) + "\n"
+
+
+def build_fallback_report(evidence: EvidenceRecord,
+                          rejection_codes: list[str]) -> str:
+    """Backward-compatible alias: the deterministic report, with the
+    commentary-rejection disclosure. There is no separate fallback
+    authority; this is the same authoritative report."""
+    return build_deterministic_report(evidence, rejection_codes)

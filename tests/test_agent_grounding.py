@@ -1,5 +1,10 @@
 """Adversarial tests for code-enforced agent grounding.
 
+Patch G: model narrative is optional commentary, disabled by
+default; these orchestration/commentary tests opt in explicitly
+with llm_commentary=True. Default deterministic behaviour is
+covered in test_patch_g_report_reliability.py.
+
 Mock model, mock tools, no network, no DICOM, no API key. These cover the
 failure mode where the model ignores the system instruction: a final
 report is accepted only after the required tool sequence completes for
@@ -226,7 +231,7 @@ def reason_codes(error):
 def test_zero_tool_hallucinated_report_rejected_and_fails_closed(make_agent):
     agent = make_agent([text("Risk is 9.99, patient will die in 3 months.")])
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID)
+        agent.run(PID, llm_commentary=True)
     error = excinfo.value
     assert error.code == "final_report_rejected"
     assert "missing_required_tools" in reason_codes(error)
@@ -236,13 +241,14 @@ def test_zero_tool_hallucinated_report_rejected_and_fails_closed(make_agent):
     # Bounded re-prompts: initial response + 2 corrections, then fail.
     assert agent.client.calls == 3
     assert FakeTools.instances[-1].executed == []
-    assert not any(ev["event"] == "final_report" for ev in agent.transcript)
+    assert not any(ev["event"] == "final_commentary" for ev in agent.transcript)
     assert sum(ev["event"] == "final_rejected" for ev in agent.transcript) == 3
 
 
 def test_rejected_final_can_recover_by_calling_tools(make_agent):
     agent = make_agent([text("Risk is 9.99.")] + sequence_then(GOOD_REPORT))
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     executed = [name for name, _ in FakeTools.instances[-1].executed]
     assert executed == REQUIRED
     # The re-prompt told the model which tool to call next.
@@ -253,14 +259,15 @@ def test_rejected_final_can_recover_by_calling_tools(make_agent):
 def test_empty_final_report_rejected(make_agent):
     agent = make_agent([{"role": "model", "parts": []}])
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID)
+        agent.run(PID, llm_commentary=True)
     assert "empty_final_report" in reason_codes(excinfo.value)
     assert agent.client.calls == 3
 
 
 def test_empty_final_after_sequence_rejected_then_recovers(make_agent):
     agent = make_agent(sequence_then("") + [text(GOOD_REPORT)])
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
 
 
 def test_ungrounded_number_after_full_sequence_rejected(make_agent):
@@ -268,7 +275,8 @@ def test_ungrounded_number_after_full_sequence_rejected(make_agent):
     # neither may ground a claim.
     bad = GOOD_REPORT + "\nRisk is 9.99."
     agent = make_agent(sequence_then(bad) + [text(GOOD_REPORT)])
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     rejected = [ev for ev in agent.transcript if ev["event"] == "final_rejected"]
     assert rejected[0]["reasons"] == [
         {"code": "ungrounded_numbers", "numbers": ["9.99"]}]
@@ -278,14 +286,19 @@ def test_survival_speculation_rejected_even_with_grounded_number(make_agent):
     bad = GOOD_REPORT + "\nThe patient will die in 70 months."
     agent = make_agent(sequence_then(bad))
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID, on_validation_failure="fail_closed")
-    assert reason_codes(excinfo.value) == ["survival_time_speculation"]
+        agent.run(PID, on_validation_failure="fail_closed",
+                  llm_commentary=True)
+    # "will die in 70 months" is both timed survival speculation and
+    # (Patch G) an unsupported prognosis claim.
+    assert reason_codes(excinfo.value) == [
+        "survival_time_speculation", "unsupported_prognosis_claim"]
 
 
 def test_wrong_patient_mention_in_final_rejected(make_agent):
     bad = GOOD_REPORT.replace(PID, "LUNG1-002")
     agent = make_agent(sequence_then(bad) + [text(GOOD_REPORT)])
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     rejected = [ev for ev in agent.transcript if ev["event"] == "final_rejected"]
     assert rejected[0]["reasons"][0]["code"] == "wrong_patient_mention"
 
@@ -294,7 +307,8 @@ def test_wrong_patient_mention_in_final_rejected(make_agent):
 def test_wrong_patient_tool_call_not_executed(make_agent):
     agent = make_agent([call("load_patient", "LUNG1-002")]
                        + sequence_then(GOOD_REPORT))
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     executed = FakeTools.instances[-1].executed
     assert all(args["patient_id"] == PID for _, args in executed)
     errors = [ev["result"] for ev in agent.transcript
@@ -307,7 +321,8 @@ def test_out_of_order_and_duplicate_calls_not_executed(make_agent):
         [call("cox_risk_score"), call("load_patient"), call("load_patient")]
         + [call(name) for name in REQUIRED[1:]]
         + [text(GOOD_REPORT)])
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     executed = [name for name, _ in FakeTools.instances[-1].executed]
     assert executed == REQUIRED
     codes = [ev["result"].get("error_code") for ev in agent.transcript
@@ -319,13 +334,14 @@ def test_optional_segment_tool_may_run_once(make_agent):
     agent = make_agent([call(name) for name in REQUIRED[:4]]
                        + [call("segment_tumor_auto"), call("generate_report"),
                           text(GOOD_REPORT + "\nSegmentation Dice 0.71.")])
-    assert "0.71" in agent.run(PID)
+    assert "0.71" in agent.run(PID, llm_commentary=True)
 
 
 def test_tool_error_does_not_advance_sequence(make_agent):
     FakeTools.failures = {"load_patient": 1}
     agent = make_agent([call("load_patient")] + sequence_then(GOOD_REPORT))
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     executed = [name for name, _ in FakeTools.instances[-1].executed]
     assert executed == ["load_patient"] + REQUIRED
 
@@ -333,7 +349,7 @@ def test_tool_error_does_not_advance_sequence(make_agent):
 def test_fifty_parallel_calls_fail_closed_without_executing(make_agent):
     agent = make_agent([calls(*(["load_patient"] * 50))])
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID)
+        agent.run(PID, llm_commentary=True)
     assert excinfo.value.code == "tool_call_limit_exceeded"
     assert excinfo.value.details["calls_in_round"] == 50
     assert FakeTools.instances[-1].executed == []
@@ -343,7 +359,7 @@ def test_fifty_parallel_calls_fail_closed_without_executing(make_agent):
 def test_repeated_rejected_calls_are_bounded(make_agent):
     agent = make_agent([calls(*(["cox_risk_score"] * 6))])
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID, max_steps=20)
+        agent.run(PID, max_steps=20, llm_commentary=True)
     assert excinfo.value.code == "tool_call_limit_exceeded"
     assert FakeTools.instances[-1].executed == []
 
@@ -352,7 +368,7 @@ def test_repeated_tool_errors_are_bounded(make_agent):
     FakeTools.failures = {"load_patient": 100}
     agent = make_agent([call("load_patient")])
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID, max_steps=20)
+        agent.run(PID, max_steps=20, llm_commentary=True)
     assert excinfo.value.code == "tool_call_limit_exceeded"
     assert len(FakeTools.instances[-1].executed) == 12
 
@@ -387,25 +403,26 @@ def test_max_steps_range_checked(make_agent, max_steps):
 def test_max_steps_exceeded_is_structured(make_agent):
     agent = make_agent([call("load_patient")])
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID, max_steps=1)
+        agent.run(PID, max_steps=1, llm_commentary=True)
     assert excinfo.value.code == "max_steps_exceeded"
     assert excinfo.value.details["missing_tools"] == REQUIRED[1:]
 
 
 def test_state_and_transcript_reset_between_runs(make_agent):
     agent = make_agent(sequence_then(GOOD_REPORT))
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     first_tools = agent.tools
 
     agent.client = MockClient([text("Risk is 9.99.")])
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run("LUNG1-002")
+        agent.run("LUNG1-002", llm_commentary=True)
     # The completed sequence from run 1 does not carry into run 2.
     assert excinfo.value.details["reasons"][0]["missing_tools"] == REQUIRED
     assert agent.tools is not first_tools
     assert agent.tools.bound_patient_id == "LUNG1-002"
     assert agent.tools.state == {}
-    assert not any(ev["event"] == "final_report" for ev in agent.transcript)
+    assert not any(ev["event"] == "final_commentary" for ev in agent.transcript)
     assert PID not in agent.transcript[0]["text"]
 
 
@@ -486,14 +503,16 @@ def test_bound_patient_id_validated_at_construction(tmp_path):
 def test_number_free_final_after_sequence_rejected(make_agent):
     agent = make_agent(sequence_then("The risk appears elevated.")
                        + [text(GOOD_REPORT)])
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     rejected = [ev for ev in agent.transcript if ev["event"] == "final_rejected"]
     assert "no_numeric_claims" in [r["code"] for r in rejected[0]["reasons"]]
 
 
 def test_required_sequence_in_one_parallel_round_in_order(make_agent):
     agent = make_agent([calls(*REQUIRED), text(GOOD_REPORT)])
-    assert agent.run(PID) == GOOD_REPORT
+    assert agent.run(PID, llm_commentary=True).endswith(
+        GOOD_REPORT + "\n")
     executed = [name for name, _ in FakeTools.instances[-1].executed]
     assert executed == REQUIRED
 

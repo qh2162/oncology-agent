@@ -217,8 +217,11 @@ def tool_declarations() -> list[dict]:
         {
             "name": "generate_report",
             "description": "Assemble the structured report scaffold (all computed "
-                           "numbers, required sections, caveats) for the final "
-                           "English report. Requires cox_risk_score first.",
+                           "numbers, required sections, caveats). The "
+                           "authoritative report is assembled deterministically "
+                           "in code; this scaffold only supports optional "
+                           "non-authoritative model commentary. Requires "
+                           "cox_risk_score first.",
             "parameters": {"type": "object", "properties": {"patient_id": pid},
                            "required": ["patient_id"]},
         },
@@ -542,7 +545,15 @@ class OncologyTools:
                 "GTVs on the same 20 cases used for failure-analysis "
                 "revision (0.597 before revision), not a clinical contour",
             ],
-            "instruction": "Write the final structured report in English (under 600 words) "
+            "authoritative_output": "deterministic evidence report assembled "
+                                    "in code from tool outputs, with mandatory "
+                                    "caveats and the input quality disclosure "
+                                    "emitted by code",
+            "llm_commentary": "optional research commentary, disabled by "
+                              "default, non-authoritative when enabled; "
+                              "lexical validation does not guarantee "
+                              "semantic factuality",
+            "instruction": "If commentary is enabled, write it in English (under 600 words) "
                            "with exactly the required section headings and caveats, "
                            "including the input quality disclosure in Limitations "
                            "naming every imputed and clipped feature and the "

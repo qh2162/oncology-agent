@@ -1,44 +1,28 @@
-"""Function-calling agent loop: Gemini decides tool order, code executes.
+"""Deterministic report by default; optional model commentary.
 
-Transcript events are recorded for demo/audit: user prompt, each tool call
-with arguments, each tool result, each rejected final report, and the
-accepted final report (or the deterministic fallback, when used).
+Authority model (Patch G): ``run(patient_id)`` executes the required
+tool sequence in code -- no model call at all -- and returns the
+deterministic evidence report assembled from the typed evidence
+record (see ``report_grounding``). That report is the authoritative
+output; mandatory caveats and the input-quality disclosure are
+emitted by code in it, not requested in a prompt.
 
-Grounding is enforced in code, not only requested in the system instruction:
+Model narrative is optional research commentary, disabled by default.
+Only with ``llm_commentary=True`` does the Gemini function-calling
+loop run: the model orchestrates tools under the code-enforced
+sequence/binding/call caps below and may draft commentary, which is
+validated label-bound against the evidence record and, if accepted,
+appended *after* the deterministic report under a non-authoritative
+heading. It never replaces the deterministic report. Commentary that
+still fails after bounded re-prompts is omitted (deterministic report
+only), or raises with ``on_validation_failure="fail_closed"``.
+Lexical validation of commentary does not guarantee semantic
+factuality; that residual risk is why commentary is off by default
+and non-authoritative when on.
 
-* ``run(patient_id)`` validates the id (``LUNG1-<3 digits>``), binds it for
-  the whole run, and starts from fresh tool state and an empty transcript,
-  so a second run cannot reuse a previous patient's state.
-* The required tool sequence ``load_patient ->
-  extract_features_from_dicom -> cox_risk_score -> cohort_percentile ->
-  generate_report`` must complete successfully, in order, for the bound
-  patient before any final text is accepted. ``segment_tumor_auto`` is
-  optional and may run once at any point. Out-of-order, duplicate,
-  unknown, wrong-patient, or malformed calls are not executed; the model
-  gets a sanitized error naming the next required tool.
-* The final narrative is validated label-bound against a typed evidence
-  record distilled from the tool outputs (see ``report_grounding``):
-  every number must carry the label of the quantity it reports and match
-  that field, the five required sections and mandatory caveats must be
-  present, and treatment recommendations, probability-of-death style
-  claims, and survival-time speculation are rejected. A rejected final
-  report is re-prompted at most ``MAX_FINAL_REPROMPTS`` times. After that,
-  if the required tools completed, the caller receives a clearly labelled
-  deterministic fallback report assembled in code from the evidence
-  record instead of only an error; pass
-  ``on_validation_failure="fail_closed"`` to ``run`` to keep the old
-  behaviour (``AgentGroundingError``, no report) instead. With missing
-  tools there is nothing faithful to assemble, so the run always fails
-  closed.
-* Tool-call volume is capped per round and per run, and ``max_steps`` is
-  range-checked, so a malfunctioning or steered model cannot spend
-  unbounded calls. A round asking for more calls than there are tools is
-  malformed and fails closed without executing any of it.
-
-These checks bind numbers to labels and enforce report structure. They do
-not prove that every qualitative sentence is a fair interpretation; the
-transcript remains the audit record for that, and the fallback report is
-the strong guarantee when the narrative cannot be trusted.
+Transcript events are recorded for demo/audit: user prompt, each tool
+call with arguments, each tool result, each rejected commentary, and
+the deterministic report (plus accepted commentary, when enabled).
 """
 from __future__ import annotations
 
@@ -48,7 +32,7 @@ from .config import Paths
 from .gemini_client import GeminiClient
 from .report_grounding import (
     EvidenceRecord,
-    build_fallback_report,
+    build_deterministic_report,
     validate_report,
 )
 from .tools import OncologyTools, is_valid_patient_id, tool_declarations
@@ -57,9 +41,11 @@ SYSTEM_INSTRUCTION = (
     "You are an oncology imaging prognostic-analysis agent (research demo on "
     "public TCIA NSCLC-Radiomics data). You must obtain all data through tools: "
     "call load_patient, extract_features_from_dicom, cox_risk_score, "
-    "cohort_percentile, and generate_report in order, then write the final "
-    "structured report in English from the tool-returned numbers, using the "
-    "required sections and caveats from generate_report. Label every number "
+    "cohort_percentile, and generate_report in order, then write optional "
+    "research commentary in English from the tool-returned numbers, using the "
+    "required sections and caveats from generate_report. The authoritative "
+    "report is assembled deterministically in code; your commentary is "
+    "non-authoritative and never replaces it. Label every number "
     "with the quantity it reports (for example 'clinical-only cohort "
     "percentile 98.3') and copy values at the precision returned; code "
     "checks each number against the labelled tool field. Do not judge "
@@ -119,17 +105,25 @@ class OncologyAgent:
         self.transcript: list[dict] = []
 
     def run(self, patient_id: str, max_steps: int = 12,
-            on_validation_failure: str = "fallback") -> str:
-        """Run one patient end to end; return the final report.
+            on_validation_failure: str = "fallback",
+            llm_commentary: bool = False) -> str:
+        """Run one patient end to end; return the authoritative report.
 
-        The model narrative must pass label-bound validation (see
-        ``report_grounding``) within the bounded re-prompts. If it does
-        not and the required tools completed, ``on_validation_failure``
-        decides what happens: ``"fallback"`` (default) returns a clearly
-        labelled deterministic report assembled in code from the tool
-        outputs; ``"fail_closed"`` raises ``AgentGroundingError`` and
-        returns no report. Missing tools always fail closed, because
-        there is no faithful evidence to assemble a fallback from.
+        Default (``llm_commentary=False``): the required tools are
+        executed in code in order, no model is called, and the
+        deterministic evidence report is returned. It fails closed if
+        a tool errors, core scores are missing, or the input-quality
+        disclosure is absent -- an authoritative report is never
+        assembled from incomplete evidence.
+
+        With ``llm_commentary=True`` the model orchestrates the tools
+        and drafts commentary. Accepted commentary is appended after
+        the deterministic report under a non-authoritative heading;
+        commentary that fails label-bound validation after the bounded
+        re-prompts is omitted (``on_validation_failure="fallback"``,
+        deterministic report only, rejection disclosed) or raises
+        (``"fail_closed"``). Missing tools always fail closed.
+        ``max_steps`` bounds the commentary loop only.
         """
         if on_validation_failure not in ("fallback", "fail_closed"):
             raise AgentGroundingError(
@@ -152,6 +146,8 @@ class OncologyAgent:
         # for a different patient.
         self.tools = OncologyTools(self.paths, bound_patient_id=patient_id)
         self.transcript = []
+        if not llm_commentary:
+            return self._run_deterministic(patient_id)
 
         prompt = (
             f"Analyze patient {patient_id}: load the clinical information, extract "
@@ -189,14 +185,16 @@ class OncologyAgent:
                 reasons = self._validate_final(
                     text, patient_id, completed, tool_results)
                 if not reasons:
-                    self.transcript.append({"event": "final_report", "text": text})
-                    return text
+                    self.transcript.append(
+                        {"event": "final_commentary", "text": text})
+                    return self._with_commentary(
+                        patient_id, completed, tool_results, text)
                 self.transcript.append(
                     {"event": "final_rejected", "text": text, "reasons": reasons})
                 if final_rejections >= MAX_FINAL_REPROMPTS:
                     if on_validation_failure == "fallback" \
                             and next_required() is None:
-                        return self._fallback_report(
+                        return self._deterministic_report(
                             patient_id, completed, tool_results, reasons)
                     raise AgentGroundingError(
                         "final_report_rejected",
@@ -307,7 +305,7 @@ class OncologyAgent:
                     "error_code": "patient_mismatch"}
         if name in completed:
             hint = (f"call {next_required} next" if next_required
-                    else "write the final report")
+                    else "write the commentary")
             return {"error": f"{name} already completed for this patient; {hint}",
                     "error_code": "tool_already_completed"}
         if name in REQUIRED_TOOL_SEQUENCE and name != next_required:
@@ -323,37 +321,115 @@ class OncologyAgent:
         return validate_report(text, evidence, completed,
                                REQUIRED_TOOL_SEQUENCE)
 
-    def _fallback_report(self, patient_id: str, completed: list[str],
-                         tool_results: dict[str, dict],
-                         reasons: list[dict]) -> str:
-        """Deterministic code-assembled report after narrative rejection.
+    def _run_deterministic(self, patient_id: str) -> str:
+        """Default path: execute required tools in code, no model call.
 
-        The fallback is itself validated before it is returned; if the
-        evidence is too sparse or the assembled text somehow fails, the
-        run fails closed instead of returning an unverified report.
+        Fails closed on any tool error, missing core scores, or a
+        missing input-quality disclosure: the authoritative report is
+        never assembled from incomplete evidence, and mandatory
+        disclosures are enforced here in code, not by prompt.
         """
-        evidence = EvidenceRecord.from_tool_results(patient_id, tool_results)
+        prompt = (
+            f"Analyze patient {patient_id}: load the clinical information, "
+            "extract imaging features from DICOM, compute Cox risk scores "
+            "and cohort percentiles, and produce the deterministic "
+            "evidence report in English. Model commentary is disabled.")
+        self.transcript.append({"event": "user", "text": prompt})
+        completed: list[str] = []
+        tool_results: dict[str, dict] = {}
+        for name in REQUIRED_TOOL_SEQUENCE:
+            args = {"patient_id": patient_id}
+            self.transcript.append(
+                {"event": "tool_call", "name": name, "args": args})
+            result = self.tools.dispatch(name, args)
+            if not isinstance(result, dict):
+                raise AgentGroundingError(
+                    "tool_result_invalid",
+                    f"tool {name} returned a non-dict result")
+            self.transcript.append(
+                {"event": "tool_result", "name": name, "result": result})
+            if "error" in result:
+                raise AgentGroundingError(
+                    "deterministic_tool_failed",
+                    f"required tool {name} failed; no authoritative "
+                    "report can be assembled",
+                    {"tool": name,
+                     "error_code": result.get("error_code"),
+                     "completed_tools": list(completed)})
+            result_patient = result.get("patient_id")
+            if result_patient is not None and result_patient != patient_id:
+                raise AgentGroundingError(
+                    "tool_patient_mismatch",
+                    f"tool {name} returned data for a different patient",
+                    {"completed_tools": list(completed)})
+            completed.append(name)
+            tool_results[name] = result
+        evidence = EvidenceRecord.from_tool_results(
+            patient_id, tool_results)
+        if evidence.input_quality_disclosure is None:
+            raise AgentGroundingError(
+                "missing_input_quality_disclosure",
+                "tool outputs carry no input-quality disclosure; "
+                "refusing to issue an authoritative report without "
+                "the mandatory imputed/clipped and M-stage disclosure",
+                {"completed_tools": list(completed)})
+        return self._deterministic_report(
+            patient_id, completed, tool_results, reasons=[])
+
+    def _deterministic_report(self, patient_id: str,
+                              completed: list[str],
+                              tool_results: dict[str, dict],
+                              reasons: list[dict]) -> str:
+        """Assemble, self-validate, and record the authoritative report.
+
+        ``reasons`` is non-empty only when optional commentary was
+        enabled and rejected; the rejection is disclosed in the
+        report and the commentary is omitted.
+        """
+        evidence = EvidenceRecord.from_tool_results(
+            patient_id, tool_results)
         codes = [reason["code"] for reason in reasons]
         if not evidence.has_core_scores:
             raise AgentGroundingError(
                 "final_report_rejected",
-                "final report was rejected and tool evidence is too sparse "
-                "for a deterministic fallback",
-                {"reasons": reasons, "completed_tools": list(completed)},
-            )
-        report = build_fallback_report(evidence, codes)
-        fallback_reasons = validate_report(
+                "tool evidence is too sparse for a deterministic "
+                "evidence report",
+                {"reasons": reasons,
+                 "completed_tools": list(completed)})
+        report = build_deterministic_report(evidence, codes or None)
+        report_reasons = validate_report(
             report, evidence, completed, REQUIRED_TOOL_SEQUENCE)
-        if fallback_reasons:
+        if report_reasons:
             raise AgentGroundingError(
-                "fallback_validation_failed",
-                "deterministic fallback failed its own validation",
-                {"reasons": fallback_reasons,
-                 "completed_tools": list(completed)},
-            )
+                "deterministic_validation_failed",
+                "deterministic evidence report failed its own validation",
+                {"reasons": report_reasons,
+                 "completed_tools": list(completed)})
         self.transcript.append(
-            {"event": "final_fallback", "text": report, "reasons": reasons})
+            {"event": "final_deterministic", "text": report,
+             "reasons": reasons})
         return report
+
+    def _with_commentary(self, patient_id: str, completed: list[str],
+                         tool_results: dict[str, dict],
+                         commentary: str) -> str:
+        """Deterministic report first; commentary appended, labelled
+        non-authoritative, with the residual-risk statement in code."""
+        report = self._deterministic_report(
+            patient_id, completed, tool_results, reasons=[])
+        return (
+            report
+            + "\n## Optional LLM research commentary "
+              "(non-authoritative)\n\n"
+            + "> The deterministic evidence report above is "
+              "authoritative. The model-written commentary below passed "
+              "lexical label-bound validation, which does not guarantee "
+              "semantic factuality; where it differs from the "
+              "deterministic report, the deterministic report prevails.\n\n"
+            + commentary + "\n")
+
+    # Backward-compatible name; same authoritative deterministic report.
+    _fallback_report = _deterministic_report
 
     @staticmethod
     def _rejection_prompt(reasons: list[dict], patient_id: str,
@@ -369,18 +445,18 @@ class OncologyAgent:
                     + f". Call {next_required} for patient {patient_id} next; "
                     "do not write a final report yet.")
             elif code == "empty_final_report":
-                lines.append("- The final report was empty.")
+                lines.append("- The commentary was empty.")
             elif code == "wrong_patient_mention":
                 lines.append(
-                    f"- The report mentioned a different patient; this run is "
+                    f"- The commentary mentioned a different patient; this run is "
                     f"only for {patient_id}.")
             elif code == "survival_time_speculation":
                 lines.append(
-                    "- The report speculated about survival time; remove any "
+                    "- The commentary speculated about survival time; remove any "
                     "such claim.")
             elif code == "no_numeric_claims":
                 lines.append(
-                    "- The report cited no numbers; cite specific values "
+                    "- The commentary cited no numbers; cite specific values "
                     "returned by the tools.")
             elif code == "ungrounded_numbers":
                 lines.append(
@@ -403,15 +479,23 @@ class OncologyAgent:
             elif code == "treatment_recommendation":
                 lines.append(
                     "- Remove treatment recommendations and certainty or "
-                    "guideline directives; this is a research report, not "
-                    "clinical advice.")
+                    "guideline directives; this is research commentary, "
+                    "not clinical advice.")
+            elif code in ("unsupported_clinical_validity",
+                          "unsupported_treatment_benefit",
+                          "unsupported_anatomical_finding",
+                          "unsupported_prognosis_claim"):
+                lines.append(
+                    "- Remove unsupported " + code.removeprefix(
+                        "unsupported_").replace("_", " ")
+                    + " claims; the tool evidence cannot support them.")
             elif code == "numeric_format":
                 lines.append(
                     "- Use plain ASCII digits only: no scientific notation, "
                     "superscripts, or non-sequential list markers.")
             elif code == "report_too_long":
                 lines.append(
-                    "- The report is too long; keep it under 600 words.")
+                    "- The commentary is too long; keep it under 600 words.")
             elif code in ("demographic_mismatch", "stage_mismatch"):
                 lines.append(
                     "- Demographic, histology, or stage wording contradicts "
@@ -440,19 +524,20 @@ class OncologyAgent:
                 lines += ["## Tool calls rejected (not executed)", "",
                           f"{len(ev['names'])} calls: `{ev['error_code']}`", ""]
             elif ev["event"] == "final_rejected":
-                lines += ["## Rejected final report (not accepted)", "",
+                lines += ["## Rejected model commentary (not accepted)", "",
                           "```json",
                           json.dumps(ev["reasons"], ensure_ascii=False, indent=2),
                           "```", "", ev["text"], ""]
-            elif ev["event"] == "final_fallback":
-                lines += ["## Final report (deterministic fallback, "
-                          "assembled in code from tool outputs after the "
-                          "model narrative was rejected)", "",
+            elif ev["event"] == "final_deterministic":
+                lines += ["## Deterministic evidence report "
+                          "(authoritative, assembled in code from tool "
+                          "outputs)", "",
                           "```json",
                           json.dumps(ev["reasons"], ensure_ascii=False,
                                      indent=2),
                           "```", "", ev["text"], ""]
-            elif ev["event"] == "final_report":
-                lines += ["## Final report (Gemini, from tool-returned numbers)",
+            elif ev["event"] == "final_commentary":
+                lines += ["## Optional LLM research commentary "
+                          "(non-authoritative, from tool-returned numbers)",
                           "", ev["text"], ""]
         return "\n".join(lines)

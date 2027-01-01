@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""End-to-end demo: DICOM -> radiomics -> Cox risk -> Agent report.
+"""End-to-end demo: DICOM -> radiomics -> Cox risk -> deterministic report.
 
 Usage:
   python3 demo.py                          # LUNG1-001
   python3 demo.py LUNG1-001 LUNG1-091      # both contrast cases
   python3 demo.py --data-root /path/to/nsclc-radiomics LUNG1-001
 
-Requires a local TCIA NSCLC-Radiomics download (see data/README.md) and a
-Gemini credential: $GEMINI_API_KEY (your own API key).
+Requires a local TCIA NSCLC-Radiomics download (see data/README.md).
+The default report is deterministic and authoritative: tools run in
+code and no model is called, so no Gemini credential is needed.
+--llm-commentary additionally enables optional non-authoritative
+model commentary (requires $GEMINI_API_KEY, your own API key),
+appended after the deterministic report.
 Transcripts and reports are written to examples/ (override with --out-dir).
 Survival outcomes are never shown to the agent; they are printed afterwards
 only as a sanity check.
@@ -41,10 +45,14 @@ def main() -> None:
                     help="local NSCLC-Radiomics download root")
     ap.add_argument("--out-dir", default=str(Path(__file__).parent / "examples"))
     ap.add_argument("--model", default=None, help="Gemini model override")
+    ap.add_argument("--llm-commentary", action="store_true",
+                    help="enable optional non-authoritative LLM research "
+                         "commentary after the deterministic report "
+                         "(default: disabled, no model call)")
     ap.add_argument("--fail-closed", action="store_true",
-                    help="raise instead of returning the deterministic "
-                         "fallback report when the model narrative fails "
-                         "label-bound validation")
+                    help="with --llm-commentary, raise instead of "
+                         "omitting commentary that fails label-bound "
+                         "validation")
     args = ap.parse_args()
 
     paths = Paths.resolve(args.data_root)
@@ -57,7 +65,8 @@ def main() -> None:
         report = agent.run(
             patient_id,
             on_validation_failure="fail_closed" if args.fail_closed
-            else "fallback")
+            else "fallback",
+            llm_commentary=args.llm_commentary)
         for ev in agent.transcript:
             if ev["event"] == "tool_call":
                 print(f"[tool call] {ev['name']}({ev['args']})")

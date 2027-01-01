@@ -494,18 +494,29 @@ result tables (`results/`). Example transcripts/reports under
 - Research demonstration on public, de-identified data. **Not a medical
   device and not clinical advice**; outputs must not be used for
   diagnosis, prognosis, or treatment decisions for any individual.
-- Survival outcomes are withheld from the agent by construction, and the
-  report scaffold requires caveats (modest discrimination, failed
-  external transport, scenario-based sample-size math) so the numbers
-  are not presented with more confidence than they carry. Code enforces
-  this: every number in the model-written report must be label-bound to
-  the tool field it reports (a percentile cannot be rewritten as a
-  probability, swapped model values are rejected), the required sections
-  and caveats must be present, and treatment recommendations or
-  survival-time speculation are rejected. A narrative that still fails
-  after bounded re-prompts is replaced by a clearly labelled
-  deterministic report assembled in code from the tool outputs
-  (`on_validation_failure="fail_closed"` keeps the no-report behaviour).
+- Survival outcomes are withheld from the agent by construction. The
+  default, authoritative output is a deterministic evidence report
+  assembled in code from the tool outputs: tools run in code, no model
+  is called, and mandatory caveats (modest discrimination, failed
+  external transport, scenario-based sample-size math) plus the
+  input-quality disclosure are emitted by code, not requested in a
+  prompt. Model narrative is optional research commentary, disabled by
+  default (`llm_commentary=True` to enable); when enabled it is
+  appended after the deterministic report under a non-authoritative
+  heading and never replaces it. Commentary is gated in code: every
+  number must be label-bound to the tool field it reports (a
+  percentile cannot be rewritten as a probability, swapped model
+  values are rejected), required sections and caveats must be present,
+  and treatment recommendations, unsupported clinical-validity /
+  treatment-benefit / anatomical-finding / prognosis claims, and
+  survival-time speculation are rejected. Commentary that still fails
+  after bounded re-prompts is omitted, leaving the deterministic
+  report only (`on_validation_failure="fail_closed"` raises instead).
+  Residual risk: lexical validation does not guarantee semantic
+  factuality -- a false qualitative claim phrased to avoid every
+  pattern can pass the commentary gate. That is why commentary is off
+  by default and non-authoritative when on; the deterministic report
+  is the guarantee, the gate is a filter, not a proof of meaning.
 - The intended use of a score like this is as a pre-specified prognostic
   covariate inside a randomized trial analysis, with a locked model
   validated in a matching population — which the external-validation
