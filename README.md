@@ -570,18 +570,27 @@ result tables (`results/`). Example transcripts/reports under
   discrimination. Apparent (in-sample) performance is not quoted as evidence.
 - **C-index ≠ ρ**: sample-size rows are labeled scenarios under assumed
   correlations, not derived savings.
-- A few CT series in the source data have missing slices; extraction is
-  tolerant (the gap is flagged in extraction metadata), but volume-type
-  features for those cases run slightly low. DICOM geometry is validated
-  before extraction (orientation basis, slice positions/spacing, contour
-  plane/reference/type); contours are projected through the orientation
-  basis. Non-identity in-plane orientation acquisitions -- none in the
-  training cohort, whose one direction anomaly (LUNG1-246
-  diag(1, 1, -1)) is a descending slice stack with identity in-plane
-  axes and still scores as historically -- extract correctly for
-  research/QC and are flagged in metadata, but Cox scoring rejects
-  them until feature compatibility with the identity-orientation
-  training data is established.
+- Cohort compatibility, measured on the historical 422-participant
+  research cohort: the current validated extraction accepts 421/422
+  cases. The one rejected case has a duplicate slice position and is
+  rejected conservatively, with no special-case exception; its
+  identity in-plane orientation (a descending slice stack,
+  diag(1, 1, -1) in direction terms) is not the reason for rejection,
+  and it does not extract or score through the current pathway. Among
+  the 421 accepted extraction cases, masks agree with the historical
+  reconstruction at voxel level in every case (Dice 1.0, voxel counts
+  exact), and Cox scores agree with the historical scores to four
+  decimal places (clinical delta 0; combined-model maximum unrounded
+  delta 1.93e-8). Four accepted cases are flagged for slice gaps
+  (28 gaps in total); gaps are flagged in extraction metadata, not
+  rejected, but volume-type features for those cases run slightly
+  low. DICOM geometry is validated before extraction (orientation
+  basis, slice positions/spacing, contour plane/reference/type);
+  contours are projected through the orientation basis. Non-identity
+  in-plane orientation acquisitions -- none in the training cohort --
+  extract for research/QC and are flagged in metadata, but Cox
+  scoring rejects them until feature compatibility with the
+  identity-orientation training data is established.
 - Scoring enforces an input-completeness contract: only complete
   input, age-only missing, or T-stage-only missing is scored (at most
   1 of 51 combined-model features median-imputed, matching the

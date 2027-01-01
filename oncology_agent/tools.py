@@ -25,8 +25,14 @@ into a risk score -- rejects non-identity in-plane orientation (and
 unproven orientation provenance) until feature compatibility with the
 identity-orientation training cohort is established. Identity
 orientation, including a descending slice stack with identity IOP
-(the LUNG1-246 diag(1,1,-1) slice-order anomaly), scores exactly as
-before.
+(diag(1,1,-1) slice order), passes this gate; duplicate slice
+positions are rejected earlier, at extraction. Measured extraction
+coverage of the historical 422-participant research cohort is
+421/422 accepted (one conservative duplicate-slice rejection, no
+special-case exception); among accepted cases masks are
+voxel-identical to the historical reconstruction (Dice 1.0, voxel
+counts exact) and Cox scores agree to four decimal places
+(clinical delta 0, combined maximum delta 1.93e-8).
 """
 from __future__ import annotations
 
@@ -405,8 +411,10 @@ class OncologyTools:
         # available for research/QC; no risk score (clinical-only
         # included -- this entry produces the combined pathway) and
         # no report scaffold is produced from them. A descending
-        # slice stack with identity IOP (LUNG1-246 diag(1,1,-1)
-        # slice order) is identity here and scores as historically.
+        # slice stack with identity IOP (diag(1,1,-1) slice order)
+        # is identity here; duplicate slice positions never reach
+        # this gate (rejected at extraction, 421/422 cohort cases
+        # accepted).
         rejection = orientation_scoring_rejection(state.get("dicom_meta"))
         if rejection is not None:
             state.pop("cox", None)

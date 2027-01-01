@@ -175,8 +175,10 @@ Annotations (from `report_LUNG1-091.md`):
   contrast cases are in-sample illustrations.
 - C-index ≠ ρ: sample-size rows are labeled scenarios under assumed
   correlations.
-- A few source CT series have missing slices; volume-type features for
-  those cases run slightly low.
+- Four of the 421 extraction-accepted historical cohort cases (of
+  422 participants; one case is rejected for a duplicate slice
+  position) have slice gaps, 28 gaps in total; volume-type features
+  for those cases run slightly low.
 - Research demo on public data. Not a medical device, not clinical
   advice.
 

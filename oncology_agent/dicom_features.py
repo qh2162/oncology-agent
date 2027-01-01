@@ -37,8 +37,15 @@ that slice's plane. Non-identity in-plane orientation is flagged in
 meta (``geometry.inplane_identity_orientation``): extraction remains
 valid for research/QC, but the Cox scoring pathway rejects it until
 feature compatibility with the identity-orientation training cohort
-is established. Identity IOP with a descending slice stack (the
-LUNG1-246 diag(1,1,-1) slice-order anomaly) is in-plane identity.
+is established. Identity IOP with a descending slice stack
+(diag(1,1,-1) slice order) is in-plane identity. Duplicate slice
+positions are rejected conservatively, with no special-case
+exception: measured extraction coverage of the historical
+422-participant research cohort is 421/422 accepted, and among the
+accepted cases masks are voxel-identical to the historical
+reconstruction (Dice 1.0, voxel counts exact), Cox scores agree to
+four decimal places (clinical delta 0, combined maximum delta
+1.93e-8), and 4 cases carry slice-gap flags (28 gaps total).
 """
 from __future__ import annotations
 

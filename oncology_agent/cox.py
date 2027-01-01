@@ -46,11 +46,19 @@ with the training definitions is not established, so the DICOM-to-Cox
 scoring pathway (``OncologyTools.cox_risk_score``) rejects it via
 ``orientation_scoring_rejection`` until that compatibility is shown.
 The criterion is the in-plane IOP triplets only. A descending slice
-stack with identity IOP -- the cohort's one documented direction
-anomaly, LUNG1-246 diag(1,1,-1) in SimpleITK direction terms, i.e.
-identity in-plane axes with slice order flipped -- is in-plane
-identity, keeps the historical ascending-z slice ordering, and scores
-as before. A flipped in-plane axis (e.g. IOP ``[-1,0,0, 0,1,0]``,
+stack with identity IOP (diag(1,1,-1) in SimpleITK direction terms,
+i.e. identity in-plane axes with slice order flipped) is in-plane
+identity and keeps the historical ascending-z slice ordering; stack
+order alone does not trigger this rejection. That is not a claim
+about every historical case: measured extraction coverage of the
+historical 422-participant research cohort is 421/422 accepted, the
+one rejected case failing conservative duplicate-slice-position
+validation (no special-case exception) before scoring. Among the
+421 accepted cases, masks are voxel-identical to the historical
+reconstruction (Dice 1.0, voxel counts exact) and Cox scores agree
+to four decimal places (clinical delta 0, combined maximum delta
+1.93e-8); 4 accepted cases carry slice-gap flags (28 gaps total).
+A flipped in-plane axis (e.g. IOP ``[-1,0,0, 0,1,0]``,
 slice normal -z) is non-identity and is rejected. ``CoxScorer.score``
 itself scores a feature dict (e.g. training-table features) and has
 no DICOM provenance; DICOM-derived features must reach it through
@@ -271,8 +279,11 @@ def orientation_scoring_rejection(
     is not established; missing/malformed provenance is likewise
     rejected -- unproven orientation is not identity orientation.
     Slice-stack order alone never triggers this: identity IOP with a
-    descending stack (the LUNG1-246 diag(1,1,-1) slice-order anomaly)
-    carries the identity flag and scores as historically.
+    descending stack (diag(1,1,-1) slice order) carries the identity
+    flag. Duplicate slice positions are a separate extraction-time
+    rejection: of the historical 422-participant cohort, 421 cases
+    are accepted for extraction and one is rejected on that
+    conservative rule, with no special-case exception.
     """
     geometry = dicom_meta.get("geometry") if isinstance(dicom_meta, dict) else None
     flag = (geometry.get("inplane_identity_orientation")

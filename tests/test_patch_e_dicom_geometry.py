@@ -8,9 +8,17 @@ slice spacing, duplicate positions, contour references, and geometric
 types. The identity-orientation path must stay bit-identical to the
 historical extractor, which the training features were computed with.
 Non-identity in-plane orientation still extracts (research/QC) but
-the Cox scoring pathway rejects it; a descending slice stack with
-identity IOP (LUNG1-246 diag(1,1,-1) slice order) is identity and
-scores as historically.
+the Cox scoring pathway rejects it; a synthetic descending slice
+stack with identity IOP (diag(1,1,-1) slice order, no duplicate
+positions) is identity and scores like the ascending stack. That
+synthetic behavior does not describe the one rejected historical
+case: measured extraction coverage of the historical
+422-participant research cohort is 421/422 accepted, the single
+rejection being a duplicate slice position under the conservative
+rule (no special-case exception). Among accepted cases, masks are
+voxel-identical to the historical reconstruction (Dice 1.0, voxel
+counts exact) and Cox scores agree to four decimal places
+(clinical delta 0, combined maximum delta 1.93e-8).
 """
 import csv
 import math
@@ -396,8 +404,9 @@ def test_extract_identity_meta_and_spacing(tmp_path):
 
 
 def test_missing_slice_gap_flagged_not_rejected(tmp_path):
-    # Historical cohort has missing-slice series (e.g. LUNG1-014/021/085):
-    # flag the gap in meta, keep the median-spacing feature definition.
+    # Historical cohort has missing-slice series (4 of the 421
+    # extraction-accepted cases flagged, 28 gaps in total): flag the
+    # gap in meta, keep the median-spacing feature definition.
     specs = _identity_specs([0, 3, 6, 12])
     contours = [(i, _square(ipp, IDENTITY_IOP, lo=10, hi=20))
                 for i, (ipp, _iop) in enumerate(specs)]
@@ -540,11 +549,13 @@ def test_tiny_identity_mask_rejected_by_f2_glcm_policy(tmp_path):
     assert "cox" not in tools.state[PID]
 
 
-def test_descending_slice_stack_identity_iop_scores_as_historical(tmp_path):
-    # LUNG1-246 treatment: diag(1,1,-1) is identity in-plane axes
-    # with slice order flipped (descending IPP z stack), not
-    # non-identity in-plane orientation. It must extract and score
-    # exactly like the ascending stack, as historically.
+def test_descending_slice_stack_identity_iop_scores_like_ascending(tmp_path):
+    # Synthetic diag(1,1,-1): identity in-plane axes with slice
+    # order flipped (descending IPP z stack, distinct positions),
+    # not non-identity in-plane orientation. It must extract and
+    # score exactly like the ascending stack. (The one rejected
+    # historical case is rejected for a duplicate slice position,
+    # a separate rule; see module docstring.)
     def build(subdir, zs):
         specs = _identity_specs(zs)
         contours = [(i, _square(ipp, IDENTITY_IOP, lo=10, hi=20))
