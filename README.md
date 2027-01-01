@@ -475,6 +475,7 @@ tests/                      unit + smoke tests (no network, no DICOM)
 scripts/reproduce_offline.py  offline number/behavior verification
 reproduce.sh                one-command offline reproduction
 pyproject.toml              package metadata, pinned deps, ruff/pytest config
+NOTICE.md                   data licenses and attribution (see License)
 .github/workflows/ci.yml    CI: ruff + pytest + reproduce.sh (Python 3.11/3.12)
 ```
 
@@ -482,7 +483,11 @@ No patient DICOM and no credentials are included in this repository.
 
 ## Data availability
 
-No patient data is included in this repository. The training cohort is
+No source images, masks or contours, DICOM/NIfTI files, or clinical
+tables are redistributed in this repository. Numeric derivatives
+keyed by the source datasets' own public pseudo-identifiers are
+shipped (see below and [`NOTICE.md`](NOTICE.md) for the license that
+covers each one). The training cohort is
 the public TCIA **NSCLC-Radiomics** collection
 (https://doi.org/10.7937/K9/TCIA.2015.PF0M9REI, CC BY-NC 3.0): 422
 patients with CT + RTSTRUCT series and a clinical/survival table; see
@@ -491,14 +496,20 @@ external-validation cohort is TCIA **NSCLC Radiogenomics** (144 patients
 with DICOM SEG segmentation, CC BY 3.0). The MRI segmentation check
 uses the Medical Segmentation Decathlon **Task01_BrainTumour**
 (BraTS 2016/2017 subset, CC BY-SA 4.0, http://medicaldecathlon.com/);
-only aggregate per-case metrics are shipped here, no MRI data. The
+per-case metrics keyed by `BRATS_###` pseudo-identifiers are shipped
+here (`results/brats_segmentation_evaluation.json` and
+`figures/brats_dice.png`, shared under CC BY-SA 4.0), with no MRI
+images or label masks. The
 cross-cancer check uses TCIA **Soft-tissue-Sarcoma** (51 patients,
 https://doi.org/10.7937/K9/TCIA.2015.7GO2GSKS, CC BY 3.0); only
-aggregate metrics and per-patient model predictions are shipped. Derived artifacts shipped here
-are aggregate/model-level only: locked Cox coefficients and cohort risk
+aggregate metrics, per-patient model predictions, and per-patient
+extraction metadata keyed by `STS_###` pseudo-identifiers are
+shipped, with no images, contours, clinical values, or outcomes.
+Other derived artifacts shipped here are locked Cox coefficients and cohort risk
 distributions (`models/`), cohort feature distributions, and summary
 result tables (`results/`). Example transcripts/reports under
-`examples/` show model outputs for two public-cohort cases.
+`examples/` show model outputs for two public-cohort cases
+(`LUNG1-001`, `LUNG1-091`).
 
 ## Ethics and intended use
 
@@ -625,6 +636,14 @@ Please also cite the TCIA NSCLC-Radiomics dataset
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). The TCIA datasets remain under their own
-licenses (NSCLC-Radiomics CC BY-NC 3.0; NSCLC Radiogenomics and
-Soft-tissue-Sarcoma CC BY 3.0).
+The software code is MIT-licensed — see [`LICENSE`](LICENSE). The
+source datasets remain under their own licenses, and the MIT License
+does not cover the data-derived result files designated in
+[`NOTICE.md`](NOTICE.md): MSD Task01_BrainTumour derivatives
+(`results/brats_segmentation_evaluation.json`,
+`results/brats_segmentation_evaluation.md`, and
+`figures/brats_dice.png`) are shared under CC BY-SA 4.0; TCIA
+Soft-tissue-Sarcoma (CC BY 3.0), NSCLC Radiogenomics (CC BY 3.0), and
+NSCLC-Radiomics (CC BY-NC 3.0, including its non-commercial
+restriction for data-derived material) derivatives are shared with
+the attribution in `NOTICE.md` under their respective terms.
