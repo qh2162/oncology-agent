@@ -17,6 +17,16 @@ and -- when constructed with ``bound_patient_id`` -- that the argument is
 the bound patient. Dispatch errors are sanitized: exception text, file
 paths, and model-supplied names/values are not echoed back to the model.
 Direct method calls remain a trusted in-process API for tests and scripts.
+
+Orientation gating: extraction is orientation-aware and remains
+available for research/QC on non-identity in-plane acquisitions, but
+``cox_risk_score`` -- the pathway that turns DICOM-derived features
+into a risk score -- rejects non-identity in-plane orientation (and
+unproven orientation provenance) until feature compatibility with the
+identity-orientation training cohort is established. Identity
+orientation, including a descending slice stack with identity IOP
+(the LUNG1-246 diag(1,1,-1) slice-order anomaly), scores exactly as
+before.
 """
 from __future__ import annotations
 
@@ -29,7 +39,12 @@ import statistics
 import time
 
 from .config import Paths
-from .cox import CoxScorer, clinical_values, percentile_of
+from .cox import (
+    CoxScorer,
+    clinical_values,
+    orientation_scoring_rejection,
+    percentile_of,
+)
 from .dicom_features import extract_features
 from .segmentation import (
     dice_score,
@@ -158,7 +173,11 @@ def tool_declarations() -> list[dict]:
             "description": "Score the patient with ridge-Cox models trained on 422 cases: "
                            "clinical-only vs clinical+imaging risk score, cohort "
                            "percentile, hazard ratio vs cohort median. Requires "
-                           "load_patient and extract_features_from_dicom first.",
+                           "load_patient and extract_features_from_dicom first. "
+                           "Rejects non-identity in-plane DICOM orientation: "
+                           "orientation-aware features are research/QC only "
+                           "until compatibility with the identity-orientation "
+                           "training cohort is established.",
             "parameters": {"type": "object", "properties": {"patient_id": pid},
                            "required": ["patient_id"]},
         },
@@ -312,6 +331,11 @@ class OncologyTools:
         state = self._patient(patient_id)
         state["features"] = features
         state["dicom_meta"] = meta
+        # Derived results belong to the previous extraction; a stale
+        # score must not survive re-extraction (e.g. identity scored,
+        # then non-identity re-extracted and rejected at scoring).
+        state.pop("cox", None)
+        state.pop("percentiles", None)
         # Non-finite features (e.g. GLCM on a tiny mask) are missing,
         # reported as None + named -- never serialized as bare NaN and
         # never presented as a measured value. The scorer median-imputes
@@ -340,8 +364,10 @@ class OncologyTools:
                    ("ct_slices_present", "roi_names", "mask_voxels",
                     "median_hu_in_mask")},
                 # Geometry flags for model-compatibility gating: the
-                # training cohort is identity-orientation; missing
-                # slices are flagged, not hidden.
+                # training cohort is identity-orientation and Cox
+                # scoring rejects non-identity in-plane orientation
+                # (extraction itself remains research/QC-valid);
+                # missing slices are flagged, not hidden.
                 "inplane_identity_orientation":
                     meta["geometry"]["inplane_identity_orientation"],
                 "slice_gap_detected": meta["geometry"]["slice_gap_detected"],
@@ -354,6 +380,29 @@ class OncologyTools:
             return {"error": "call load_patient first"}
         if "features" not in state:
             return {"error": "call extract_features_from_dicom first"}
+        # Orientation gate: DICOM-derived features are scored only
+        # when extraction proved in-plane identity orientation, the
+        # training-cohort geometry. Non-identity features stay
+        # available for research/QC; no risk score (clinical-only
+        # included -- this entry produces the combined pathway) and
+        # no report scaffold is produced from them. A descending
+        # slice stack with identity IOP (LUNG1-246 diag(1,1,-1)
+        # slice order) is identity here and scores as historically.
+        rejection = orientation_scoring_rejection(state.get("dicom_meta"))
+        if rejection is not None:
+            state.pop("cox", None)
+            error_code, message = rejection
+            meta = state.get("dicom_meta")
+            geometry = meta.get("geometry") if isinstance(meta, dict) else None
+            flag = (geometry.get("inplane_identity_orientation")
+                    if isinstance(geometry, dict) else None)
+            return {
+                "patient_id": patient_id,
+                "error": message,
+                "error_code": error_code,
+                "inplane_identity_orientation":
+                    flag if isinstance(flag, bool) else None,
+            }
         scores = self.scorer.score(state["clinical"], state["features"])
         state["cox"] = scores
         return {"patient_id": patient_id, "cox": scores,

@@ -28,6 +28,24 @@ Input-integrity contract (Patch B, plan items 25-26):
 * Entirely missing input is rejected: all five clinical values missing,
   or no finite imaging feature at all, raises ``ValueError`` instead of
   returning a median-patient score dressed as a patient score.
+
+Orientation contract: the grid-based imaging features were trained on
+identity in-plane orientation (ImageOrientationPatient
+``[1,0,0, 0,1,0]``). Orientation-aware extraction of a non-identity
+acquisition is preserved for research/QC, but feature compatibility
+with the training definitions is not established, so the DICOM-to-Cox
+scoring pathway (``OncologyTools.cox_risk_score``) rejects it via
+``orientation_scoring_rejection`` until that compatibility is shown.
+The criterion is the in-plane IOP triplets only. A descending slice
+stack with identity IOP -- the cohort's one documented direction
+anomaly, LUNG1-246 diag(1,1,-1) in SimpleITK direction terms, i.e.
+identity in-plane axes with slice order flipped -- is in-plane
+identity, keeps the historical ascending-z slice ordering, and scores
+as before. A flipped in-plane axis (e.g. IOP ``[-1,0,0, 0,1,0]``,
+slice normal -z) is non-identity and is rejected. ``CoxScorer.score``
+itself scores a feature dict (e.g. training-table features) and has
+no DICOM provenance; DICOM-derived features must reach it through
+the gated tool pathway.
 """
 from __future__ import annotations
 
@@ -102,6 +120,40 @@ def clinical_values(clinical: dict) -> dict[str, float]:
         "M_stage_binary": float("nan") if m_stage != m_stage else float(m_stage > 0),
         "gender_male": 1.0 if gender == "male" else (0.0 if gender == "female" else float("nan")),
     }
+
+
+def orientation_scoring_rejection(
+        dicom_meta: object) -> tuple[str, str] | None:
+    """(error_code, message) if DICOM-derived features must not be scored.
+
+    ``None`` only when extraction metadata proves in-plane identity
+    orientation (``geometry.inplane_identity_orientation is True``).
+    Explicit non-identity is rejected because compatibility of the
+    orientation-aware features with the identity-trained Cox models
+    is not established; missing/malformed provenance is likewise
+    rejected -- unproven orientation is not identity orientation.
+    Slice-stack order alone never triggers this: identity IOP with a
+    descending stack (the LUNG1-246 diag(1,1,-1) slice-order anomaly)
+    carries the identity flag and scores as historically.
+    """
+    geometry = dicom_meta.get("geometry") if isinstance(dicom_meta, dict) else None
+    flag = (geometry.get("inplane_identity_orientation")
+            if isinstance(geometry, dict) else None)
+    if flag is True:
+        return None
+    if flag is False:
+        return (
+            "nonidentity_orientation_scoring_rejected",
+            "non-identity in-plane DICOM orientation: Cox scoring "
+            "rejected because compatibility of orientation-aware "
+            "features with the identity-orientation training cohort "
+            "is not established; extracted features remain available "
+            "for research/QC, but no risk score is produced")
+    return (
+        "orientation_not_established",
+        "DICOM in-plane orientation not established from extraction "
+        "metadata: Cox scoring rejected; call "
+        "extract_features_from_dicom first so orientation is validated")
 
 
 def percentile_of(sorted_values: list[float], value: float) -> float:

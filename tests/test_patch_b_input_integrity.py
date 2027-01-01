@@ -444,6 +444,9 @@ def test_tools_surface_missing_and_input_quality_caveat(tmp_path):
     features = _median_features(tools.scorer)
     features["glcm_contrast_mean"] = float("nan")  # GLCM NaN: tiny mask
     tools.state[PID]["features"] = features
+    # Scoring requires proven in-plane identity orientation provenance.
+    tools.state[PID]["dicom_meta"] = {
+        "geometry": {"inplane_identity_orientation": True}}
     pct = tools.cohort_percentile(PID)["key_feature_percentiles"]
     assert pct["glcm_contrast_mean"]["missing"] is True
     assert pct["glcm_contrast_mean"]["value"] is None

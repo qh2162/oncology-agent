@@ -7,6 +7,10 @@ instead of 16), contours displaced off their referenced slice plane
 slice spacing, duplicate positions, contour references, and geometric
 types. The identity-orientation path must stay bit-identical to the
 historical extractor, which the training features were computed with.
+Non-identity in-plane orientation still extracts (research/QC) but
+the Cox scoring pathway rejects it; a descending slice stack with
+identity IOP (LUNG1-246 diag(1,1,-1) slice order) is identity and
+scores as historically.
 """
 import csv
 import math
@@ -23,11 +27,13 @@ from skimage.draw import polygon as draw_polygon
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from oncology_agent.config import Paths  # noqa: E402
+from oncology_agent.cox import orientation_scoring_rejection  # noqa: E402
 from oncology_agent.dicom_features import (  # noqa: E402
     extract_features,
     load_validated_series,
     rasterize_rtstruct_mask,
 )
+from oncology_agent.tools import OncologyTools  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 PID = "LUNG1-001"
@@ -427,3 +433,147 @@ def test_slices_sorted_by_normal_projection_not_patient_z(tmp_path):
     mask, _ = rasterize_rtstruct_mask(slices, rt, PID)
     assert mask[:, :, 0].sum() == 121
     assert mask[:, :, 1:].sum() == 0
+
+
+# -- Cox scoring orientation gate -----------------------------------------
+def _tools(tmp_path, specs, contours):
+    paths = _full_paths(tmp_path, specs, contours)
+    clinical_csv = tmp_path / "clinical.csv"
+    with open(clinical_csv, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(
+            f, fieldnames=["PatientID", "age", "gender",
+                           "clinical.T.Stage", "Clinical.N.Stage",
+                           "Clinical.M.Stage", "Overall.Stage", "Histology"])
+        writer.writeheader()
+        writer.writerow({"PatientID": PID, "age": "70", "gender": "male",
+                         "clinical.T.Stage": "2", "Clinical.N.Stage": "1",
+                         "Clinical.M.Stage": "0", "Overall.Stage": "IIB",
+                         "Histology": "adenocarcinoma"})
+    paths.clinical_csv = clinical_csv
+    tools = OncologyTools(paths, bound_patient_id=PID)
+    assert "error" not in tools.load_patient(PID)
+    return tools
+
+
+def _single_slice_tools(tmp_path, iop, ipp=(0.0, 0.0, 0.0)):
+    # Square covering rows/cols 2-5: 16 mask pixels under any IOP.
+    return _tools(tmp_path, [(ipp, iop)],
+                  [(0, _square(ipp, iop, lo=2, hi=5))])
+
+
+def test_rotated_extraction_16px_but_cox_scoring_rejected(tmp_path):
+    tools = _single_slice_tools(tmp_path, ROTATED_IOP)
+    extracted = tools.extract_features_from_dicom(PID)
+    # Research/QC extraction is preserved, orientation-aware: 16 px.
+    assert extracted["dicom"]["mask_voxels"] == 16
+    assert extracted["dicom"]["inplane_identity_orientation"] is False
+    assert tools.state[PID]["features"]["shape_voxel_count"] == 16
+    # Descriptive percentiles remain available for research validation.
+    assert "error" not in tools.cohort_percentile(PID)
+    result = tools.cox_risk_score(PID)
+    assert result["error_code"] == "nonidentity_orientation_scoring_rejected"
+    assert "non-identity in-plane" in result["error"]
+    assert "no risk score" in result["error"]
+    assert result["inplane_identity_orientation"] is False
+    assert "cox" not in result and "cox" not in tools.state[PID]
+    # No report scaffold from rejected scoring; dispatch keeps the code.
+    assert "cox_risk_score first" in tools.generate_report(PID)["error"]
+    dispatched = tools.dispatch("cox_risk_score", {"patient_id": PID})
+    assert dispatched["error_code"] == \
+        "nonidentity_orientation_scoring_rejected"
+
+
+def test_x_flip_normal_minus_z_rejected_not_slice_order(tmp_path):
+    # IOP [-1,0,0, 0,1,0]: slice normal -z via a flipped in-plane
+    # axis. This is non-identity, unlike a descending slice stack
+    # with identity IOP (next test).
+    flip_iop = [-1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    tools = _single_slice_tools(tmp_path, flip_iop, ipp=(31.0, 0.0, 0.0))
+    extracted = tools.extract_features_from_dicom(PID)
+    assert extracted["dicom"]["mask_voxels"] == 16
+    assert extracted["dicom"]["inplane_identity_orientation"] is False
+    assert tools.state[PID]["dicom_meta"]["geometry"]["slice_normal"] == \
+        [0.0, 0.0, -1.0]
+    assert tools.cox_risk_score(PID)["error_code"] == \
+        "nonidentity_orientation_scoring_rejected"
+
+
+def test_identity_scoring_unchanged(tmp_path):
+    tools = _single_slice_tools(tmp_path, IDENTITY_IOP)
+    extracted = tools.extract_features_from_dicom(PID)
+    assert extracted["dicom"]["mask_voxels"] == 16
+    assert extracted["dicom"]["inplane_identity_orientation"] is True
+    result = tools.cox_risk_score(PID)
+    # Bit-identical to scoring the same clinical/features directly:
+    # the gate adds no transformation on the identity path.
+    expected = tools.scorer.score(tools.state[PID]["clinical"],
+                                  tools.state[PID]["features"])
+    assert result == {"patient_id": PID, "cox": expected,
+                      "training_cohort": {"n": 422, "events": 373}}
+    assert tools.cox_risk_score(PID) == result
+
+
+def test_descending_slice_stack_identity_iop_scores_as_historical(tmp_path):
+    # LUNG1-246 treatment: diag(1,1,-1) is identity in-plane axes
+    # with slice order flipped (descending IPP z stack), not
+    # non-identity in-plane orientation. It must extract and score
+    # exactly like the ascending stack, as historically.
+    def build(subdir, zs):
+        specs = _identity_specs(zs)
+        contours = [(i, _square(ipp, IDENTITY_IOP, lo=10, hi=20))
+                    for i, (ipp, _iop) in enumerate(specs)]
+        tools = _tools(tmp_path / subdir, specs, contours)
+        extracted = tools.extract_features_from_dicom(PID)
+        assert extracted["dicom"]["inplane_identity_orientation"] is True
+        geo = tools.state[PID]["dicom_meta"]["geometry"]
+        assert geo["slice_normal"] == [0.0, 0.0, 1.0]
+        return tools
+
+    ascending = build("asc", [0, 3, 6])
+    descending = build("desc", [6, 3, 0])
+    assert descending.state[PID]["features"] == \
+        ascending.state[PID]["features"]
+    assert descending.cox_risk_score(PID) == ascending.cox_risk_score(PID)
+    assert "cox" in descending.cox_risk_score(PID)
+
+
+def test_scoring_rejected_when_orientation_provenance_missing(tmp_path):
+    tools = _single_slice_tools(tmp_path, IDENTITY_IOP)
+    tools.extract_features_from_dicom(PID)
+    del tools.state[PID]["dicom_meta"]  # unproven is not identity
+    result = tools.cox_risk_score(PID)
+    assert result["error_code"] == "orientation_not_established"
+    assert result["inplane_identity_orientation"] is None
+    assert "cox" not in tools.state[PID]
+
+
+@pytest.mark.parametrize("meta,code", [
+    ({"geometry": {"inplane_identity_orientation": True}}, None),
+    ({"geometry": {"inplane_identity_orientation": False}},
+     "nonidentity_orientation_scoring_rejected"),
+    (None, "orientation_not_established"),
+    ({}, "orientation_not_established"),
+    ({"geometry": {}}, "orientation_not_established"),
+    ({"geometry": {"inplane_identity_orientation": "true"}},
+     "orientation_not_established"),
+    ({"geometry": {"inplane_identity_orientation": 1}},
+     "orientation_not_established"),
+])
+def test_orientation_scoring_rejection_provenance(meta, code):
+    rejection = orientation_scoring_rejection(meta)
+    assert (rejection[0] if rejection else None) == code
+
+
+def test_stale_identity_score_cleared_by_nonidentity_reextraction(tmp_path):
+    tools = _single_slice_tools(tmp_path / "identity", IDENTITY_IOP)
+    tools.extract_features_from_dicom(PID)
+    assert "cox" in tools.cox_risk_score(PID)
+    # Re-extracting non-identity geometry must not leave the stale
+    # identity score usable for a report.
+    rotated = _single_slice_tools(tmp_path / "rotated", ROTATED_IOP)
+    tools.paths = rotated.paths
+    tools.extract_features_from_dicom(PID)
+    assert "cox" not in tools.state[PID]
+    assert "cox_risk_score first" in tools.generate_report(PID)["error"]
+    assert tools.cox_risk_score(PID)["error_code"] == \
+        "nonidentity_orientation_scoring_rejected"

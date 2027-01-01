@@ -33,10 +33,12 @@ by projection onto the slice normal (identity: ascending IPP z, as
 before). Missing-slice gaps are flagged in meta, not rejected (the
 cohort contains such series). Selected GTV/tumor contours must be
 CLOSED_PLANAR, reference exactly one validated CT SOP, and lie on
-that slice's plane. Non-identity orientation is flagged in meta
-(``geometry.inplane_identity_orientation``) so model-compatibility
-gating can see it: feature definitions are grid-based and were
-trained on identity-orientation acquisitions.
+that slice's plane. Non-identity in-plane orientation is flagged in
+meta (``geometry.inplane_identity_orientation``): extraction remains
+valid for research/QC, but the Cox scoring pathway rejects it until
+feature compatibility with the identity-orientation training cohort
+is established. Identity IOP with a descending slice stack (the
+LUNG1-246 diag(1,1,-1) slice-order anomaly) is in-plane identity.
 """
 from __future__ import annotations
 

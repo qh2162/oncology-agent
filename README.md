@@ -542,10 +542,13 @@ result tables (`results/`). Example transcripts/reports under
   features for those cases run slightly low. DICOM geometry is validated
   before extraction (orientation basis, slice positions/spacing, contour
   plane/reference/type); contours are projected through the orientation
-  basis, and non-identity-orientation acquisitions -- none in the
-  training cohort beyond a slice-order direction anomaly -- are flagged
-  in metadata because the grid-based feature definitions were trained on
-  identity-orientation data.
+  basis. Non-identity in-plane orientation acquisitions -- none in the
+  training cohort, whose one direction anomaly (LUNG1-246
+  diag(1, 1, -1)) is a descending slice stack with identity in-plane
+  axes and still scores as historically -- extract correctly for
+  research/QC and are flagged in metadata, but Cox scoring rejects
+  them until feature compatibility with the identity-orientation
+  training data is established.
 - The classical CT segmenter is semi-automatic (reference-mask-derived
   seed point), tuned-on-sample median Dice 0.654 (0.597 before failure-
   analysis revision on the same 20 cases) with worst cases ~0.25
