@@ -254,6 +254,12 @@ def _tools_with_age_missing(tmp_path):
     load = tools.load_patient(PID)
     features = _median_features(tools.scorer)
     tools.state[PID]["features"] = features
+    # Integration (E2+F/F2): features injected directly into tool
+    # state must carry the identity-orientation provenance that
+    # extraction would have set, or the E2 scoring gate rejects
+    # before the completeness policy is reached.
+    tools.state[PID]["dicom_meta"] = {
+        "geometry": {"inplane_identity_orientation": True}}
     cox = tools.cox_risk_score(PID)
     cohort = tools.cohort_percentile(PID)
     scaffold = tools.generate_report(PID)

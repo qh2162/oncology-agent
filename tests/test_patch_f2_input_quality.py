@@ -300,6 +300,12 @@ def test_missing_m_loads_but_scoring_rejects_distinguishing_m0(tmp_path):
     tools = _tools(tmp_path, dict(_BASE_ROW, **{"Clinical.M.Stage": ""}))
     assert tools.load_patient(PID)["clinical"]["Clinical.M.Stage"] == ""
     tools.state[PID]["features"] = _median_features(tools.scorer)
+    # Integration (E2+F/F2): features injected directly into tool
+    # state must carry the identity-orientation provenance that
+    # extraction would have set, or the E2 scoring gate rejects
+    # before the completeness policy is reached.
+    tools.state[PID]["dicom_meta"] = {
+        "geometry": {"inplane_identity_orientation": True}}
     with pytest.raises(ValueError) as excinfo:
         tools.cox_risk_score(PID)
     assert "M stage missing (not M0)" in str(excinfo.value)
@@ -310,6 +316,12 @@ def test_age_missing_tools_path_disclosure_preserved(tmp_path):
     tools = _tools(tmp_path, dict(_BASE_ROW, age=""))
     tools.load_patient(PID)
     tools.state[PID]["features"] = _median_features(tools.scorer)
+    # Integration (E2+F/F2): features injected directly into tool
+    # state must carry the identity-orientation provenance that
+    # extraction would have set, or the E2 scoring gate rejects
+    # before the completeness policy is reached.
+    tools.state[PID]["dicom_meta"] = {
+        "geometry": {"inplane_identity_orientation": True}}
     cox = tools.cox_risk_score(PID)
     assert "1 imputed (age)" in cox["input_quality_disclosure"]
     assert cox["m_stage"]["status"] == "observed_M0"
@@ -327,6 +339,12 @@ def test_legacy_missing_m_evidence_still_cannot_claim_m0(tmp_path):
     load = tools.load_patient(PID)
     features = _median_features(tools.scorer)
     tools.state[PID]["features"] = features
+    # Integration (E2+F/F2): features injected directly into tool
+    # state must carry the identity-orientation provenance that
+    # extraction would have set, or the E2 scoring gate rejects
+    # before the completeness policy is reached.
+    tools.state[PID]["dicom_meta"] = {
+        "geometry": {"inplane_identity_orientation": True}}
     results = {
         "load_patient": load,
         "extract_features_from_dicom": {
