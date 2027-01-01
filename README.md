@@ -402,6 +402,14 @@ Outputs: console tool-call trace, `examples/transcript_<PatientID>.md`
   absent), and runs the test suite when pytest is installed. It needs
   no secrets, no network, and no DICOM; the live Gemini demo is skipped
   with an explanatory message.
+- **Model provenance:** [`docs/model_provenance.md`](docs/model_provenance.md)
+  identifies the two executed Cox models (clinical and
+  clinical+imaging in `models/cox_models.json`), their preprocessing,
+  coefficients, and reference distributions, reconciles them with the
+  Phase 4B-0 locked M1/M5 models (numerically identical; M2/M3/M7 are
+  not shipped or executed), and lists the missing provenance evidence.
+  `python3 scripts/verify_model_integrity.py` checks the shipped
+  assets against the SHA-256 manifest in `models/model_manifest.json`.
 - **Tests and lint:** `python3 -m pytest tests/ -q` and `ruff check .`
   (configuration in `pyproject.toml`); both run in CI on Python 3.11
   and 3.12 for every push and pull request.
@@ -455,6 +463,9 @@ oncology_agent/
 models/
   cox_models.json           trained coefficients + cohort risk distributions
   cohort_feature_distributions.json
+  model_manifest.json       SHA-256 integrity manifest for shipped assets
+docs/model_provenance.md    executed-model provenance and reconciliation
+scripts/verify_model_integrity.py  offline model-asset integrity check
 results/                    modeling, PyRadiomics, external validation, segmentation
 scripts/                    evaluation scripts (e.g. segmentation Dice)
 docs/                       3-minute demo script and storyboard

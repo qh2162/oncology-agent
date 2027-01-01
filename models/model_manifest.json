@@ -1,0 +1,287 @@
+{
+  "manifest_version": 1,
+  "recorded_at": "2026-12-31",
+  "purpose": "Integrity manifest for the shipped Cox model assets. It records what the agent executes; it does not replace or refit any model.",
+  "executed_model_file": "models/cox_models.json",
+  "executed_via": "oncology_agent.config.Paths.resolve() -> OncologyTools -> CoxScorer(paths.cox_models_json); CoxScorer.score() scores every model in the file",
+  "reference_distribution_file": "models/cohort_feature_distributions.json",
+  "assets": [
+    {
+      "path": "models/cox_models.json",
+      "sha256": "b81de5edd74a5b0226c2850cf6e03d27e89eb5cf4d60a324326a16cbcfd689ac",
+      "bytes": 27990
+    },
+    {
+      "path": "models/cohort_feature_distributions.json",
+      "sha256": "35b1eb29710d52d19a157d9fb91de1c83e259e071f8ec2d4f96fb3846e0d974a",
+      "bytes": 79108
+    },
+    {
+      "path": "results/modeling_results.json",
+      "sha256": "fe44dfff3190716800259a2774a7d1185c6d68e7aee7c54805f8f49f9faa69a4",
+      "bytes": 3211
+    },
+    {
+      "path": "results/external_validation.json",
+      "sha256": "46cdfa544486f9f266baea24afe9b132eff531f9204d1191209f5cc6f8f99378",
+      "bytes": 6174
+    },
+    {
+      "path": "results/volume_centered_summary.json",
+      "sha256": "1fbb9b1263850c795367003b905cb2fcc809c18c2185689a34fd82880b3ef74d",
+      "bytes": 3656
+    }
+  ],
+  "training_record": {
+    "generated_at": "2026-12-21T11:22:40-08:00",
+    "n_train": 422,
+    "n_events": 373,
+    "method": "ridge Cox (Breslow), lambda by inner 5-fold CV pooled C-index; preprocessing median-impute -> 1/99pct clip -> standardize, fit on full cohort",
+    "source_input": "TCIA NSCLC-Radiomics features+clinical table (n=422)",
+    "cv_c_index_reference": {
+      "clinical": 0.554,
+      "imaging": 0.597,
+      "clinical_plus_imaging": 0.608
+    },
+    "caveats": [
+      "Custom imaging feature extraction, not PyRadiomics-standard.",
+      "Research demo on public TCIA data, not clinical advice."
+    ]
+  },
+  "models": {
+    "clinical": {
+      "lambda": 10.0,
+      "n_features": 5,
+      "features": [
+        "age",
+        "T_stage",
+        "N_stage",
+        "M_stage_binary",
+        "gender_male"
+      ],
+      "inner_cv_pooled_c_index_by_lambda": {
+        "0.1": 0.5453,
+        "1.0": 0.5453,
+        "10.0": 0.5453,
+        "100.0": 0.5439,
+        "1000.0": 0.539
+      },
+      "train_apparent_c_index": 0.563,
+      "cohort_risk_scores": {
+        "n": 422,
+        "min": -0.596333,
+        "median_stored": 0.0040260903795400205,
+        "median_recomputed_from_rounded_scores": 0.004026,
+        "max": 0.399693
+      }
+    },
+    "clinical_plus_imaging": {
+      "lambda": 1000.0,
+      "n_features": 51,
+      "features": [
+        "age",
+        "T_stage",
+        "N_stage",
+        "M_stage_binary",
+        "gender_male",
+        "shape_voxel_count",
+        "shape_volume_mm3",
+        "shape_volume_cm3",
+        "shape_extent_row_mm",
+        "shape_extent_col_mm",
+        "shape_extent_slice_mm",
+        "shape_max_diameter_mm",
+        "shape_surface_voxels",
+        "shape_sphericity_proxy",
+        "fo_p0",
+        "fo_p5",
+        "fo_p10",
+        "fo_p25",
+        "fo_p50",
+        "fo_p75",
+        "fo_p90",
+        "fo_p95",
+        "fo_p100",
+        "fo_mean",
+        "fo_std",
+        "fo_var",
+        "fo_iqr",
+        "fo_range",
+        "fo_skewness",
+        "fo_kurtosis",
+        "fo_energy",
+        "fo_rms",
+        "fo_entropy",
+        "fo_uniformity",
+        "fo_frac_airlike",
+        "fo_frac_fatlike",
+        "fo_frac_soft",
+        "fo_frac_enhanced",
+        "fo_frac_dense",
+        "glcm_contrast_mean",
+        "glcm_contrast_std",
+        "glcm_dissimilarity_mean",
+        "glcm_dissimilarity_std",
+        "glcm_homogeneity_mean",
+        "glcm_homogeneity_std",
+        "glcm_energy_mean",
+        "glcm_energy_std",
+        "glcm_correlation_mean",
+        "glcm_correlation_std",
+        "glcm_ASM_mean",
+        "glcm_ASM_std"
+      ],
+      "inner_cv_pooled_c_index_by_lambda": {
+        "0.1": 0.5786,
+        "1.0": 0.5782,
+        "10.0": 0.584,
+        "100.0": 0.5959,
+        "1000.0": 0.5993
+      },
+      "train_apparent_c_index": 0.6306,
+      "cohort_risk_scores": {
+        "n": 422,
+        "min": -0.474509,
+        "median_stored": -0.014200466260312829,
+        "median_recomputed_from_rounded_scores": -0.014200500000000001,
+        "max": 0.831809
+      }
+    }
+  },
+  "reference_distributions": {
+    "n": 422,
+    "source": "TCIA NSCLC-Radiomics cohort (unlabeled values)",
+    "features": {
+      "shape_volume_cm3": {
+        "n": 422,
+        "min": 0.8304402299999999,
+        "median": 60.759544372558594,
+        "max": 675.583172214,
+        "sorted": true
+      },
+      "shape_max_diameter_mm": {
+        "n": 422,
+        "min": 15.625,
+        "median": 95.72456249999999,
+        "max": 303.0,
+        "sorted": true
+      },
+      "shape_sphericity_proxy": {
+        "n": 422,
+        "min": 0.29469860209363546,
+        "median": 0.5310747075717275,
+        "max": 1.0301602081779477,
+        "sorted": true
+      },
+      "fo_mean": {
+        "n": 422,
+        "min": -443.8448181152344,
+        "median": -25.686996459960938,
+        "max": 119.47648620605469,
+        "sorted": true
+      },
+      "fo_std": {
+        "n": 422,
+        "min": 30.726057052612305,
+        "median": 158.3449935913086,
+        "max": 394.3971862792969,
+        "sorted": true
+      },
+      "fo_entropy": {
+        "n": 422,
+        "min": 1.7087673020252023,
+        "median": 3.7841887725810794,
+        "max": 5.812913534108834,
+        "sorted": true
+      },
+      "fo_frac_airlike": {
+        "n": 422,
+        "min": 0.002035002035002035,
+        "median": 0.14865569427941006,
+        "max": 0.8053691275167785,
+        "sorted": true
+      },
+      "fo_frac_soft": {
+        "n": 422,
+        "min": 0.013452914798206279,
+        "median": 0.39278035919345533,
+        "max": 0.8684762615548256,
+        "sorted": true
+      },
+      "glcm_contrast_mean": {
+        "n": 422,
+        "min": 1.3369598915903202,
+        "median": 7.582045715965638,
+        "max": 37.418643388542314,
+        "sorted": true
+      },
+      "glcm_homogeneity_mean": {
+        "n": 422,
+        "min": 0.47646562675035986,
+        "median": 0.6644798842573849,
+        "max": 0.9450413970933965,
+        "sorted": true
+      }
+    }
+  },
+  "not_executed": {
+    "imaging_only": "CV reference value only (0.597); no coefficients are shipped and CoxScorer never scores it.",
+    "phase4b0_M2_log_volume": "Locked 2026-12-29 outside this repository; not shipped, not loaded by the agent.",
+    "phase4b0_M3_clinical_plus_log_volume": "Locked 2026-12-29 outside this repository; not shipped, not loaded by the agent.",
+    "phase4b0_M7_clinical_plus_pyradiomics107": "Locked 2026-12-29 outside this repository; not shipped, not loaded by the agent.",
+    "baseline_hazard": "The shipped file stores no baseline hazard or survival curve, so the agent can only produce relative scores, cohort percentiles, and hazard ratios versus the cohort median -- not absolute risk."
+  },
+  "phase4b0_reconciliation": {
+    "lock_version": "phase4b0-lock-v1",
+    "locked_at": "2026-12-29T17:03:48-08:00",
+    "note": "The shipped file predates the lock and is a different file, but its two models are numerically identical to the locked M1/M5 models: feature order, lambda, every coefficient, and every preprocessor statistic match exactly (max abs diff 0.0). Cohort risk scores match the locked derivation eta values in the same row order to within 5e-7 (the shipped values are rounded to 6 decimals). The lock additionally carries a Breslow baseline hazard that the shipped file does not.",
+    "locked_files": [
+      {
+        "model": "M1_clinical",
+        "corresponds_to": "clinical",
+        "sha256": "a75e9c82967aec76a3634bfaa91a5d90a9f5bfe0b0acb83ad211758012a137fc",
+        "lambda": 10.0,
+        "n_features": 5,
+        "coefficients_exact_match": true,
+        "preprocessing_exact_match": true
+      },
+      {
+        "model": "M5_clinical_custom46",
+        "corresponds_to": "clinical_plus_imaging",
+        "sha256": "531b1536390db3f09960f0838bbdbb869325ef644485e777b5905174dabb8691",
+        "lambda": 1000.0,
+        "n_features": 51,
+        "coefficients_exact_match": true,
+        "preprocessing_exact_match": true
+      },
+      {
+        "model": "M2_volume",
+        "corresponds_to": null,
+        "sha256": "5084a378fa1858f8af200962b24fd4a243052895df4171f4da6c03a178f90c76",
+        "lambda": 1.0,
+        "n_features": 1
+      },
+      {
+        "model": "M3_clinical_volume",
+        "corresponds_to": null,
+        "sha256": "07facd269639aa15cdbca94d0a8608b82fb62785bda181ff6e5593468ce0e10b",
+        "lambda": 10.0,
+        "n_features": 6
+      },
+      {
+        "model": "M7_clinical_pyradiomics107",
+        "corresponds_to": null,
+        "sha256": "456a3e86661e483a1a9f19d2a9d207165436cbeb61f6f4a595e2640917875629",
+        "lambda": 1000.0,
+        "n_features": 112
+      }
+    ]
+  },
+  "missing_evidence": [
+    "No training or model-export script is shipped in this repository, so the 2026-12-21 fit cannot be re-run from this repository alone; the exact numerical match to the independently locked Phase 4B-0 M1/M5 models is the reconciliation evidence.",
+    "The shipped model file records no training-data hash, code hash, or software environment for the 2026-12-21 fit.",
+    "cohort_risk_scores are unlabeled (no patient identifiers) and rounded to 6 decimals; row identity rests on the Phase 4B-0 eta comparison.",
+    "cohort_feature_distributions.json covers only 10 of the 46 imaging features, as unlabeled sorted values.",
+    "The clinical_plus_imaging lambda (1000) sits at the edge of the searched grid {0.1, 1, 10, 100, 1000}; no larger lambda was evaluated in the recorded inner CV."
+  ]
+}
