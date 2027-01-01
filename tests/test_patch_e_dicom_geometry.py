@@ -461,6 +461,17 @@ def _single_slice_tools(tmp_path, iop, ipp=(0.0, 0.0, 0.0)):
                   [(0, _square(ipp, iop, lo=2, hi=5))])
 
 
+
+def _scoreable_identity_tools(tmp_path):
+    # Integration (E2+F2): the 16-pixel square above yields an all-NaN
+    # GLCM block (no slice reaches the extractor's 20-voxel GLCM
+    # threshold), which Patch F2 rejects as unevidenced imaging
+    # missingness. Identity-scoring equivalence therefore uses a
+    # 9x9 square (81 mask pixels, GLCM present, complete input).
+    ipp = (0.0, 0.0, 0.0)
+    return _tools(tmp_path, [(ipp, IDENTITY_IOP)],
+                  [(0, _square(ipp, IDENTITY_IOP, lo=2, hi=10))])
+
 def test_rotated_extraction_16px_but_cox_scoring_rejected(tmp_path):
     tools = _single_slice_tools(tmp_path, ROTATED_IOP)
     extracted = tools.extract_features_from_dicom(PID)
@@ -499,18 +510,34 @@ def test_x_flip_normal_minus_z_rejected_not_slice_order(tmp_path):
 
 
 def test_identity_scoring_unchanged(tmp_path):
-    tools = _single_slice_tools(tmp_path, IDENTITY_IOP)
+    tools = _scoreable_identity_tools(tmp_path)
     extracted = tools.extract_features_from_dicom(PID)
-    assert extracted["dicom"]["mask_voxels"] == 16
+    assert extracted["dicom"]["mask_voxels"] == 81
     assert extracted["dicom"]["inplane_identity_orientation"] is True
     result = tools.cox_risk_score(PID)
     # Bit-identical to scoring the same clinical/features directly:
-    # the gate adds no transformation on the identity path.
+    # the gate adds no transformation on the identity path. The
+    # envelope additionally carries the Patch F disclosure fields.
     expected = tools.scorer.score(tools.state[PID]["clinical"],
                                   tools.state[PID]["features"])
     assert result == {"patient_id": PID, "cox": expected,
+                      "input_quality_disclosure":
+                          expected["input_quality"]["disclosure"],
+                      "m_stage": expected["input_quality"]["m_stage"],
                       "training_cohort": {"n": 422, "events": 373}}
     assert tools.cox_risk_score(PID) == result
+
+
+def test_tiny_identity_mask_rejected_by_f2_glcm_policy(tmp_path):
+    # Integration (E2+F2): identity orientation passes the E2 gate,
+    # but the 16-pixel mask's all-NaN GLCM block is imaging
+    # missingness Patch F2 does not score. Extraction/QC still work.
+    tools = _single_slice_tools(tmp_path, IDENTITY_IOP)
+    extracted = tools.extract_features_from_dicom(PID)
+    assert extracted["dicom"]["inplane_identity_orientation"] is True
+    with pytest.raises(ValueError, match="glcm imputed 12/12"):
+        tools.cox_risk_score(PID)
+    assert "cox" not in tools.state[PID]
 
 
 def test_descending_slice_stack_identity_iop_scores_as_historical(tmp_path):
@@ -565,7 +592,7 @@ def test_orientation_scoring_rejection_provenance(meta, code):
 
 
 def test_stale_identity_score_cleared_by_nonidentity_reextraction(tmp_path):
-    tools = _single_slice_tools(tmp_path / "identity", IDENTITY_IOP)
+    tools = _scoreable_identity_tools(tmp_path / "identity")
     tools.extract_features_from_dicom(PID)
     assert "cox" in tools.cox_risk_score(PID)
     # Re-extracting non-identity geometry must not leave the stale
