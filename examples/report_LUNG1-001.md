@@ -2,7 +2,7 @@
 
 Research demo on public TCIA NSCLC-Radiomics data. Not clinical advice.
 
-> In-sample illustration: this patient is in the 422-patient training cohort; the locked model was fit on all 422 including this patient, and cohort percentiles include this patient. Historical fold-mean C-indices are clinical 0.554 and clinical+imaging 0.608. Later pooled OOF values are clinical 0.5496, log-volume alone 0.6070, clinical+log-volume 0.5975, clinical+radiomics 0.6064; radiomics beyond clinical+log-volume is not established (M5-M3 +0.0088, 95% CI [-0.016, 0.034]). External locked-model imaging delta was -0.023 (CI includes 0), with 2.1-2.8x mortality overprediction in the later re-analysis.
+> In-sample illustration. Historical fold-mean C-index: clinical-only 0.554, clinical+imaging 0.608; pooled OOF in the volume-centered protocol: clinical 0.5496, log-volume alone 0.6070, clinical+log-volume 0.5975, clinical+radiomics 0.6064; radiomics beyond clinical+log-volume is not established (M5-M3 +0.0088, 95% CI [-0.016, 0.034], conditional on fixed OOF predictions); predictive power is modest. External locked-model validation did not demonstrate an imaging increment (delta -0.023, CI includes 0); locked absolute risks overpredicted mortality by 2.1-2.8x in the later external re-analysis. The locked model was fit on all 422 training-cohort patients; for a cohort member this is an in-sample illustration and the cohort percentile includes that patient.
 
 # Prognostic Analysis Report: Patient LUNG1-001
 
@@ -45,5 +45,5 @@ Incorporating quantitative radiomics features into the prognostic model resulted
 ## Limitations
 * **Feature Extraction:** Imaging features were extracted via a custom extraction pipeline rather than standard PyRadiomics configurations.
 * **Discriminative Power:** Cross-validated C-indices (0.554 for clinical, 0.608 for clinical+imaging) indicate modest predictive power. C-index measures rank concordance and is not equivalent to the prognostic-covariate correlation coefficient ($\rho$).
-* **Segmentation QC:** Automated segmentation baselines (if executed) utilize a classical seeded geodesic approach (single seed surrogate) which serves as a QC check (tuned-on-sample median Dice 0.654 on the same 20 cases used for failure-analysis revision (0.597 before revision; reference-mask-derived seed; union of GTVs)) rather than a replacement for expert RTSTRUCT contours.
+* **Segmentation QC:** If segment_tumor_auto was called: it is a semi-automatic classical baseline (reference-mask-derived seed point), tuned-on-sample median Dice 0.654 vs RTSTRUCT union of GTVs on the same 20 cases used for failure-analysis revision (0.597 before revision), not a clinical contour.
 * **Research Context:** This analysis is a research demonstration on public TCIA NSCLC-Radiomics data and does not constitute formal clinical advice. Actual patient survival outcomes are withheld and must not be speculated upon.

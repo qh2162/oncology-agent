@@ -41,6 +41,10 @@ def main() -> None:
                     help="local NSCLC-Radiomics download root")
     ap.add_argument("--out-dir", default=str(Path(__file__).parent / "examples"))
     ap.add_argument("--model", default=None, help="Gemini model override")
+    ap.add_argument("--fail-closed", action="store_true",
+                    help="raise instead of returning the deterministic "
+                         "fallback report when the model narrative fails "
+                         "label-bound validation")
     args = ap.parse_args()
 
     paths = Paths.resolve(args.data_root)
@@ -50,7 +54,10 @@ def main() -> None:
     for patient_id in args.patients:
         print(f"\n{'=' * 72}\n{patient_id}: DICOM -> features -> Cox -> Agent report\n{'=' * 72}")
         agent = OncologyAgent(paths, model=args.model)
-        report = agent.run(patient_id)
+        report = agent.run(
+            patient_id,
+            on_validation_failure="fail_closed" if args.fail_closed
+            else "fallback")
         for ev in agent.transcript:
             if ev["event"] == "tool_call":
                 print(f"[tool call] {ev['name']}({ev['args']})")

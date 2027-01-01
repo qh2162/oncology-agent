@@ -14,10 +14,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from oncology_agent.agent import _collect_tool_numbers  # noqa: E402
 from oncology_agent.config import Paths  # noqa: E402
 from oncology_agent.cox import CoxScorer, clinical_values, percentile_of  # noqa: E402
 from oncology_agent.dicom_features import extract_features, sanitize_roi_name  # noqa: E402
+from oncology_agent.report_grounding import EvidenceRecord  # noqa: E402
 from oncology_agent.segmentation import load_ct_and_rtstruct_mask  # noqa: E402
 from oncology_agent.tools import CLINICAL_ALLOWLIST, OncologyTools  # noqa: E402
 
@@ -303,10 +303,11 @@ def test_clinical_allowlist_drops_outcomes_identifiers_freetext(tmp_path):
     blob = json.dumps(result)
     for leaked in ("999", "7.777", "Doe", "1234567", "IGNORE", "Survival"):
         assert leaked not in blob
-    # Injected numbers cannot ground a report: they never reach the pool.
-    pool: list[float] = []
-    _collect_tool_numbers(result, PID, pool)
-    assert 7.777 not in pool and 9999.0 not in pool and 33.0 not in pool
+    # Injected numbers cannot ground a report: typed evidence has no
+    # field carrying them (label-bound grounding replaced the flat pool).
+    evidence = EvidenceRecord.from_tool_results(PID, {"load_patient": result})
+    assert evidence.age == 70.0
+    assert evidence.histology == "squamous cell"
 
 
 def test_clinical_free_text_canonicalized(tmp_path):

@@ -447,7 +447,8 @@ class OncologyTools:
                 "illustration and the cohort percentile includes that "
                 "patient",
                 "C-index is not the prognostic-covariate correlation rho; "
-                "sample-size savings are assumption-based scenarios only",
+                "sample-size figures are conditional simulation estimates, "
+                "not demonstrated savings",
                 "Research demo on public data, not clinical advice; do not "
                 "speculate about this patient's actual survival",
                 "If segment_tumor_auto was called: it is a semi-automatic "
@@ -457,6 +458,11 @@ class OncologyTools:
                 "revision (0.597 before revision), not a clinical contour",
             ],
             "instruction": "Write the final structured report in English (under 600 words) "
-                           "from these numbers only; trust the model scores over intuition "
-                           "and cite specific values.",
+                           "with exactly the required section headings and caveats. "
+                           "Label every number with the quantity it reports (model, "
+                           "percentile, hazard ratio, C-index, named feature) and copy "
+                           "that field's value; code checks each number against its "
+                           "labelled field. Do not convert percentiles into proportions "
+                           "or probabilities, do not recommend treatment, and do not "
+                           "speculate about survival.",
         }

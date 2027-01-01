@@ -18,10 +18,12 @@ import oncology_agent.agent as agent_module  # noqa: E402
 from oncology_agent.agent import (  # noqa: E402
     AgentGroundingError,
     OncologyAgent,
-    _collect_tool_numbers,
-    _ungrounded_numbers,
 )
 from oncology_agent.config import Paths  # noqa: E402
+from oncology_agent.report_grounding import (  # noqa: E402
+    EvidenceRecord,
+    validate_report,
+)
 from oncology_agent.tools import OncologyTools  # noqa: E402
 
 PID = "LUNG1-001"
@@ -70,9 +72,26 @@ CANNED = {
     },
     "generate_report": {
         "required_caveats": [
-            "Cross-validated C-index: clinical-only 0.554, "
-            "clinical+imaging 0.608; predictive power is modest",
-            "median Dice 0.654 vs RTSTRUCT on 20 cases",
+            "Historical fold-mean C-index: clinical-only 0.554, "
+            "clinical+imaging 0.608; pooled OOF in the volume-centered "
+            "protocol: clinical 0.5496, log-volume alone 0.6070, "
+            "clinical+log-volume 0.5975, clinical+radiomics 0.6064; "
+            "radiomics beyond clinical+log-volume is not established "
+            "(M5-M3 +0.0088, 95% CI [-0.016, 0.034], conditional on "
+            "fixed OOF predictions); predictive power is modest",
+            "External locked-model validation did not demonstrate an "
+            "imaging increment (delta -0.023, CI includes 0); locked "
+            "absolute risks overpredicted mortality by 2.1-2.8x in "
+            "the later external re-analysis",
+            "The locked model was fit on all 422 training-cohort "
+            "patients; for a cohort member this is an in-sample "
+            "illustration and the cohort percentile includes that "
+            "patient",
+            "If segment_tumor_auto was called: it is a semi-automatic "
+            "classical baseline (reference-mask-derived seed point), "
+            "tuned-on-sample median Dice 0.654 vs RTSTRUCT union of "
+            "GTVs on the same 20 cases used for failure-analysis "
+            "revision (0.597 before revision), not a clinical contour",
             "Research demo on public data, not clinical advice; do not "
             "speculate about this patient's actual survival",
         ],
@@ -82,14 +101,46 @@ CANNED = {
 
 GOOD_REPORT = (
     "# Prognostic report: LUNG1-001\n\n"
-    "1. Case summary: age 70, stage T2 N1 M0, tumor volume 156.32 cm3 "
-    "(82.7th percentile of the 422-case cohort; cohort median 60.76 cm3), "
-    "from 46 extracted features.\n"
-    "2. Cox interpretation: clinical-only risk score 0.3732 "
-    "(98.3rd percentile, C-index 0.554); clinical+imaging percentile 75.6 "
-    "(C-index 0.608); imaging percentile shift -22.7%.\n"
-    "3. Limitations: research demo, not clinical advice. Segmentation QC "
-    "median Dice 0.654 on 20 cases. Do not speculate about actual survival."
+    "## Case summary\n"
+    "Age 70 years, female, histology adenocarcinoma, stage T2 N1 M0. "
+    "Tumor volume 156.32 cm3 (82.7th percentile; cohort median 60.76 cm3), "
+    "air-like fraction 19.6%, from 46 extracted features.\n\n"
+    "## Cox risk score interpretation\n"
+    "Models trained on the 422-case cohort (373 events). Clinical-only "
+    "risk score 0.3732, cohort percentile 98.3, C-index 0.554. "
+    "Clinical+imaging risk score 0.1330, cohort percentile 75.6, "
+    "C-index 0.608.\n\n"
+    "## Imaging score relative to the clinical-only model\n"
+    "Imaging percentile shift -22.7 percentage points (from the "
+    "clinical-only cohort percentile 98.3 to the clinical+imaging cohort "
+    "percentile 75.6).\n\n"
+    "## Implications for clinical trial design\n"
+    "The score could support stratification; sample-size savings are "
+    "conditional simulation estimates, not demonstrated savings.\n\n"
+    "## Limitations\n"
+    "Imaging features are a custom extraction, not PyRadiomics-standard. "
+    "Predictive power is modest. C-index is not the prognostic-covariate "
+    "correlation rho. Historical fold-mean C-index: clinical-only 0.554, "
+    "clinical+imaging 0.608; pooled OOF in the volume-centered "
+    "protocol: clinical 0.5496, log-volume alone 0.6070, "
+    "clinical+log-volume 0.5975, clinical+radiomics 0.6064; "
+    "radiomics beyond clinical+log-volume is not established "
+    "(M5-M3 +0.0088, 95% CI [-0.016, 0.034], conditional on "
+    "fixed OOF predictions); predictive power is modest. "
+    "External locked-model validation did not demonstrate an "
+    "imaging increment (delta -0.023, CI includes 0); locked "
+    "absolute risks overpredicted mortality by 2.1-2.8x in "
+    "the later external re-analysis. "
+    "The locked model was fit on all 422 training-cohort "
+    "patients; for a cohort member this is an in-sample "
+    "illustration and the cohort percentile includes that "
+    "patient. If segment_tumor_auto was called: it is a semi-automatic "
+    "classical baseline (reference-mask-derived seed point), "
+    "tuned-on-sample median Dice 0.654 vs RTSTRUCT union of "
+    "GTVs on the same 20 cases used for failure-analysis "
+    "revision (0.597 before revision), not a clinical contour. "
+    "Research demo on public data, not clinical advice; do not speculate "
+    "about actual survival."
 )
 
 
@@ -227,7 +278,7 @@ def test_survival_speculation_rejected_even_with_grounded_number(make_agent):
     bad = GOOD_REPORT + "\nThe patient will die in 70 months."
     agent = make_agent(sequence_then(bad))
     with pytest.raises(AgentGroundingError) as excinfo:
-        agent.run(PID)
+        agent.run(PID, on_validation_failure="fail_closed")
     assert reason_codes(excinfo.value) == ["survival_time_speculation"]
 
 
@@ -360,27 +411,28 @@ def test_state_and_transcript_reset_between_runs(make_agent):
 
 # -- numeric grounding tolerance -------------------------------------------
 def test_numeric_grounding_tolerance_and_formatting():
-    tool_numbers = []
-    _collect_tool_numbers(
-        {"volume": 156.3234, "frac": 0.1962, "percentile": 75.6,
-         "shift": -22.7, "voxels": 54639, "age": "70",
-         "_elapsed_seconds": 9.99, "roi_names": ["GTV-9"],
-         "caveat": "C-index 0.554 on 20 cases"},
-        PID, tool_numbers)
-    grounded = (
-        "volume 156.32 cm3 (156 cm^3 rounded), air-like 19.6%, "
-        "percentile 75.6 or 0.756 as a proportion, shift -22.7%, "
-        "54,639 voxels, age 70, C-index 0.554, 20 cases, patient LUNG1-001"
-    )
-    assert _ungrounded_numbers(grounded, PID, tool_numbers) == []
-    # Sign matters, elapsed/roi values do not ground, derived numbers and
-    # spelled-out quantities next to a unit are still claims.
-    assert _ungrounded_numbers("shift 22.7%", PID, tool_numbers) == ["22.7"]
-    assert _ungrounded_numbers("risk 9.99", PID, tool_numbers) == ["9.99"]
-    assert _ungrounded_numbers("volume 156.4", PID, tool_numbers) == ["156.4"]
-    assert _ungrounded_numbers("die in three months", PID, tool_numbers) == [
-        "three months"]
-    assert _ungrounded_numbers("one seed point", PID, tool_numbers) == []
+    # Label-bound grounding: rounding at written precision and the
+    # field-aware fraction-as-percent form pass; sign flips, invented
+    # values, and percent<->proportion conversion of a percentile do not.
+    evidence = EvidenceRecord.from_tool_results(PID, CANNED)
+    assert validate_report(GOOD_REPORT, evidence, REQUIRED,
+                           tuple(REQUIRED)) == []
+
+    def ungrounded(extra):
+        reasons = validate_report(GOOD_REPORT + extra, evidence, REQUIRED,
+                                  tuple(REQUIRED))
+        return [r["numbers"] for r in reasons
+                if r["code"] == "ungrounded_numbers"]
+
+    assert ungrounded("\nImaging percentile shift 22.7 percentage points.") \
+        == [["22.7"]]
+    assert ungrounded("\nClinical-only risk score 9.99.") == [["9.99"]]
+    assert ungrounded("\nTumor volume 156.4 cm3.") == [["156.4"]]
+    # A percentile may not be rewritten as a proportion, and a C-index
+    # may not be rewritten as a percent.
+    assert ungrounded("\nClinical+imaging cohort percentile 0.756.") \
+        == [["0.756"]]
+    assert ungrounded("\nClinical+imaging C-index 60.8%.") == [["60.8"]]
 
 
 # -- tools.dispatch boundary (real implementation) --------------------------
@@ -436,7 +488,7 @@ def test_number_free_final_after_sequence_rejected(make_agent):
                        + [text(GOOD_REPORT)])
     assert agent.run(PID) == GOOD_REPORT
     rejected = [ev for ev in agent.transcript if ev["event"] == "final_rejected"]
-    assert rejected[0]["reasons"] == [{"code": "no_numeric_claims"}]
+    assert "no_numeric_claims" in [r["code"] for r in rejected[0]["reasons"]]
 
 
 def test_required_sequence_in_one_parallel_round_in_order(make_agent):
@@ -461,12 +513,12 @@ def test_shipped_example_reports_pass_grounding():
             encoding="utf-8")
         blocks = re.findall(r"### Tool result: `(\w+)`\n\n```json\n(.*?)```",
                             transcript, re.S)
-        completed, tool_numbers = [], []
+        completed, tool_results = [], {}
         for name, block in blocks:
             result = json.loads(block)
             if "error" not in result:
                 completed.append(name)
-                _collect_tool_numbers(result, patient_id, tool_numbers)
+                tool_results[name] = result
         assert completed == REQUIRED
         # Example reports were editorially updated with the current
         # volume-centered/external bounds. Patient-specific tool results
@@ -475,7 +527,8 @@ def test_shipped_example_reports_pass_grounding():
         tools = OncologyTools.__new__(OncologyTools)
         tools.state = {patient_id: {"clinical": {}, "cox": {},
                                     "percentiles": {}}}
-        _collect_tool_numbers(tools.generate_report(patient_id),
-                              patient_id, tool_numbers)
+        current_scaffold = tools.generate_report(patient_id)
+        for key in ("required_sections", "required_caveats", "instruction"):
+            tool_results["generate_report"][key] = current_scaffold[key]
         assert OncologyAgent._validate_final(
-            report, patient_id, completed, tool_numbers) == []
+            report, patient_id, completed, tool_results) == []

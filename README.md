@@ -497,7 +497,15 @@ result tables (`results/`). Example transcripts/reports under
 - Survival outcomes are withheld from the agent by construction, and the
   report scaffold requires caveats (modest discrimination, failed
   external transport, scenario-based sample-size math) so the numbers
-  are not presented with more confidence than they carry.
+  are not presented with more confidence than they carry. Code enforces
+  this: every number in the model-written report must be label-bound to
+  the tool field it reports (a percentile cannot be rewritten as a
+  probability, swapped model values are rejected), the required sections
+  and caveats must be present, and treatment recommendations or
+  survival-time speculation are rejected. A narrative that still fails
+  after bounded re-prompts is replaced by a clearly labelled
+  deterministic report assembled in code from the tool outputs
+  (`on_validation_failure="fail_closed"` keeps the no-report behaviour).
 - The intended use of a score like this is as a pre-specified prognostic
   covariate inside a randomized trial analysis, with a locked model
   validated in a matching population — which the external-validation
