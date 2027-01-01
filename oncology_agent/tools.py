@@ -218,23 +218,25 @@ def tool_declarations() -> list[dict]:
 def _input_quality_caveat(cox: dict) -> str:
     """Required disclosure of imputed/clipped inputs, from scorer flags.
 
-    Counts and feature names come from the scorer output the model
-    already received, so disclosing them introduces no new numbers.
+    The scorer's deterministic disclosure sentence (Patch F) is used
+    verbatim when present, so the scaffold, the tool output, and the
+    fallback report all carry identical text naming every imputed
+    and clipped feature and the explicit M-stage status. The
+    reconstruction below only covers scorer dicts built without an
+    ``input_quality`` block.
     """
-    parts = []
-    for name in ("clinical", "clinical_plus_imaging"):
-        model = cox.get(name, {})
-        imputed = model.get("imputed_features", [])
-        clipped = model.get("clipped_features", [])
-        parts.append(
-            f"{name} model: {model.get('n_imputed', 0)} imputed"
-            + (f" ({', '.join(imputed)})" if imputed else "")
-            + f", {model.get('n_clipped', 0)} clipped to the training "
-              "1/99% range"
-            + (f" ({', '.join(clipped)})" if clipped else ""))
+    disclosure = (cox.get("input_quality") or {}).get("disclosure")
+    if not disclosure:
+        from .cox import input_quality_disclosure, m_stage_status
+
+        imputed = cox.get("clinical", {}).get("imputed_features", [])
+        if "M_stage_binary" in imputed:
+            m_status = m_stage_status({"M_stage_binary": float("nan")}, 0.0)
+        else:  # legacy dict: observed value unknown here, claim neither
+            m_status = {"note": "M stage was not imputed"}
+        disclosure = input_quality_disclosure(cox, m_status)
     return ("Input quality disclosure (state this in Limitations): "
-            + "; ".join(parts)
-            + ". Imputed values are training medians, not measurements.")
+            + disclosure)
 
 
 class OncologyTools:
@@ -405,7 +407,13 @@ class OncologyTools:
             }
         scores = self.scorer.score(state["clinical"], state["features"])
         state["cox"] = scores
+        # Disclosure also at top level: a consumer that only reads the
+        # tool envelope still cannot miss the imputed/clipped features
+        # or mistake a missing M stage for observed M0 (Patch F).
         return {"patient_id": patient_id, "cox": scores,
+                "input_quality_disclosure":
+                    scores["input_quality"]["disclosure"],
+                "m_stage": scores["input_quality"]["m_stage"],
                 "training_cohort": {"n": 422, "events": 373}}
 
     def cohort_percentile(self, patient_id: str) -> dict:
@@ -480,6 +488,11 @@ class OncologyTools:
             "patient_id": patient_id,
             "clinical": state["clinical"],
             "cox": state["cox"],
+            "input_quality_disclosure":
+                (state["cox"].get("input_quality") or {}).get(
+                    "disclosure") or _input_quality_caveat(state["cox"]),
+            "m_stage":
+                (state["cox"].get("input_quality") or {}).get("m_stage"),
             "key_feature_percentiles": state["percentiles"],
             "required_sections": [
                 "Case summary", "Cox risk score interpretation",
@@ -516,7 +529,10 @@ class OncologyTools:
                 "revision (0.597 before revision), not a clinical contour",
             ],
             "instruction": "Write the final structured report in English (under 600 words) "
-                           "with exactly the required section headings and caveats. "
+                           "with exactly the required section headings and caveats, "
+                           "including the input quality disclosure in Limitations "
+                           "naming every imputed and clipped feature and the "
+                           "M-stage status (missing M is not M0). "
                            "Label every number with the quantity it reports (model, "
                            "percentile, hazard ratio, C-index, named feature) and copy "
                            "that field's value; code checks each number against its "

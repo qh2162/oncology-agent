@@ -46,7 +46,35 @@ slice normal -z) is non-identity and is rejected. ``CoxScorer.score``
 itself scores a feature dict (e.g. training-table features) and has
 no DICOM provenance; DICOM-derived features must reach it through
 the gated tool pathway.
-"""
+
+Completeness contract (Patch F): imputation is supported only for the
+patterns the training data / feature producer actually exhibit, not for
+arbitrary sparse input. Evidence in this repo: training clinical
+missingness (n=422, ``results/modeling_results.json``) is age 22, T 1,
+N/M/gender 0; the 10 shipped cohort feature distributions (including
+two GLCM features) are finite for all 422 patients; the external locked
+validation needed no imputation at all. No per-patient joint
+missingness pattern and no imaging missingness counts are shipped, so
+the caps below are a conservative documented policy, not a fitted
+threshold:
+
+* clinical: at most 2 of 5 imputed, and at most 1 of the 3 stage
+  features (T/N/M) -- a score must not rest on a mostly-imputed
+  clinical record or an essentially unknown stage;
+* shape (9) and first-order (25) imaging: 0 imputed. The extractor
+  always produces them for a non-empty mask, they carry the dominant
+  volume signal, and no training missingness is recorded for them;
+  a missing value here is an extraction/corruption failure;
+* GLCM (12): all present, or the whole block missing. All-or-none is
+  the extractor's only missingness mechanism (no slice with >=20 mask
+  voxels -> every GLCM feature NaN); a partial block is inconsistent
+  input. The whole-block case is scored but disclosed by name.
+
+Anything else -- e.g. 49 of 51 combined-model features imputed -- is
+rejected with the offending pattern named. Missing M is distinguished
+from observed M0 in every output and error: the training median for
+``M_stage_binary`` is 0.0, so an imputed M is numerically identical to
+M0 and only the explicit ``m_stage`` status/disclosure separates them."""
 from __future__ import annotations
 
 import json
@@ -54,6 +82,59 @@ import math
 from pathlib import Path
 
 CLINICAL_FEATURES = ("age", "T_stage", "N_stage", "M_stage_binary", "gender_male")
+STAGE_FEATURES = ("T_stage", "N_stage", "M_stage_binary")
+# Patch F completeness caps (see module docstring for justification).
+MAX_CLINICAL_IMPUTED = 2
+MAX_STAGE_IMPUTED = 1
+IMAGING_GROUP_CAPS = {"shape": 0, "first_order": 0, "glcm": "all_or_none",
+                      "other": 0}
+
+
+def _feature_group(name: str) -> str:
+    if name in CLINICAL_FEATURES:
+        return "clinical"
+    if name.startswith("shape_"):
+        return "shape"
+    if name.startswith("fo_"):
+        return "first_order"
+    if name.startswith("glcm_"):
+        return "glcm"
+    return "other"
+
+
+def _is_missing(value: float) -> bool:
+    return value != value  # NaN
+
+
+def m_stage_status(clin: dict, imputed_input: float) -> dict:
+    """Observed M0/M1 vs missing-M-imputed, explicitly distinguished.
+
+    The imputed model input equals the training median (0.0 for the
+    shipped model), which is numerically the M0 input; ``status`` and
+    ``note`` are the only honest distinction, so they travel with
+    every score output and completeness error.
+    """
+    value = clin["M_stage_binary"]
+    if _is_missing(value):
+        return {
+            "status": "missing_imputed",
+            "observed_value": None,
+            "model_input_M_stage_binary": imputed_input,
+            "model_input_is_imputed": True,
+            "note": ("M stage missing (not M0): imputed model input "
+                     f"M_stage_binary={imputed_input:g} (training "
+                     "median), numerically identical to observed M0; "
+                     "do not report as M0"),
+        }
+    observed = int(value)
+    return {
+        "status": f"observed_M{observed}",
+        "observed_value": observed,
+        "model_input_M_stage_binary": float(observed),
+        "model_input_is_imputed": False,
+        "note": f"M stage observed as M{observed}; model input "
+                f"M_stage_binary={observed:g} is measured, not imputed",
+    }
 
 
 def _num(value: object) -> float:
@@ -176,31 +257,93 @@ class CoxScorer:
     def __init__(self, models_json: str | Path):
         self.payload = json.loads(Path(models_json).read_text(encoding="utf-8"))
 
+    def _completeness(self, clin: dict, features: dict) -> dict:
+        """Imputed-feature pattern by group + contract violations."""
+        combined = self.payload["models"]["clinical_plus_imaging"]["features"]
+        groups: dict[str, dict] = {}
+        for feat in combined:
+            raw = clin[feat] if feat in clin else _num(features.get(feat))
+            group = groups.setdefault(
+                _feature_group(feat),
+                {"n_features": 0, "imputed_features": []})
+            group["n_features"] += 1
+            if _is_missing(raw):
+                group["imputed_features"].append(feat)
+        for group in groups.values():
+            group["n_imputed"] = len(group["imputed_features"])
+            group["n_observed"] = group["n_features"] - group["n_imputed"]
+        clinical_imputed = groups["clinical"]["imputed_features"]
+        stage_imputed = [f for f in clinical_imputed if f in STAGE_FEATURES]
+        violations = []
+        if len(clinical_imputed) == len(CLINICAL_FEATURES):
+            violations.append(
+                "all clinical values missing/invalid "
+                f"({', '.join(clinical_imputed)})")
+        elif len(clinical_imputed) > MAX_CLINICAL_IMPUTED:
+            violations.append(
+                f"clinical imputed {len(clinical_imputed)}/"
+                f"{len(CLINICAL_FEATURES)} exceeds cap "
+                f"{MAX_CLINICAL_IMPUTED} ({', '.join(clinical_imputed)})")
+        if len(stage_imputed) > MAX_STAGE_IMPUTED:
+            violations.append(
+                f"stage imputed {len(stage_imputed)}/{len(STAGE_FEATURES)} "
+                f"exceeds cap {MAX_STAGE_IMPUTED} "
+                f"({', '.join(stage_imputed)})")
+        imaging_observed = sum(
+            g["n_observed"] for name, g in groups.items()
+            if name != "clinical")
+        if imaging_observed == 0:
+            violations.append(
+                "no finite imaging features provided; refusing to score "
+                "the clinical+imaging model on imputed imaging alone")
+        for name in ("shape", "first_order", "other"):
+            group = groups.get(name)
+            if group and group["n_imputed"] > IMAGING_GROUP_CAPS[name]:
+                violations.append(
+                    f"{name} imputed {group['n_imputed']}/"
+                    f"{group['n_features']} exceeds cap "
+                    f"{IMAGING_GROUP_CAPS[name]} "
+                    f"({', '.join(group['imputed_features'])})")
+        glcm = groups.get("glcm")
+        if glcm and glcm["n_imputed"] not in (0, glcm["n_features"]):
+            violations.append(
+                f"glcm imputed {glcm['n_imputed']}/{glcm['n_features']} "
+                "is a partial GLCM block; only all-present or "
+                "whole-block-missing is supported "
+                f"({', '.join(glcm['imputed_features'])})")
+        return {"groups": groups, "violations": violations}
+
     def score(self, clinical: dict, features: dict) -> dict:
         """Risk score, cohort percentile, and HR vs cohort median per model.
 
         Missing values are median-imputed and all inputs are clipped to
         the training 1/99% range before standardization, matching the
-        training preprocessor; each model's result reports
-        ``n_imputed``/``imputed_features`` and
-        ``n_clipped``/``clipped_features`` so consumers must disclose
-        them. Also returns imaging_percentile_shift.
+        training preprocessor -- but only within the Patch F
+        completeness contract (module docstring). Unsupported sparse
+        patterns raise ``ValueError`` naming the pattern. Every result
+        carries per-model ``n_imputed``/``imputed_features`` and
+        ``n_clipped``/``clipped_features``, an ``input_quality`` block
+        (per-group completeness, explicit ``m_stage`` status, and a
+        deterministic ``disclosure`` sentence naming every imputed and
+        clipped feature) so no consumer can present the score without
+        the disclosure being available verbatim.
 
         Raises ``ValueError`` when a present clinical value is out of
-        range, when all clinical values are missing, or when no finite
-        imaging feature is provided at all.
+        range or the completeness pattern is unsupported.
         """
         if not isinstance(features, dict):
             raise ValueError("features must be a dict")
         clin = clinical_values(clinical)
-        if all(clin[name] != clin[name] for name in CLINICAL_FEATURES):
-            raise ValueError("all clinical values missing/invalid; refusing to score")
-        combined = self.payload["models"]["clinical_plus_imaging"]["features"]
-        imaging_names = [f for f in combined if f not in clin]
-        if not any(_num(features.get(f)) == _num(features.get(f)) for f in imaging_names):
+        completeness = self._completeness(clin, features)
+        clinical_model = self.payload["models"]["clinical"]
+        m_index = clinical_model["features"].index("M_stage_binary")
+        m_status = m_stage_status(
+            clin, clinical_model["preprocessor"]["median"][m_index])
+        if completeness["violations"]:
             raise ValueError(
-                "no finite imaging features provided; refusing to score "
-                "the clinical+imaging model on imputed imaging alone")
+                "unsupported input completeness pattern; refusing to "
+                "score: " + "; ".join(completeness["violations"])
+                + ". " + m_status["note"] + ".")
         results = {}
         for name, model in self.payload["models"].items():
             prep = model["preprocessor"]
@@ -226,6 +369,7 @@ class CoxScorer:
                 ),
                 "cv_c_index": self.payload["cv_c_index_reference"].get(name),
                 "n_features": len(model["features"]),
+                "n_observed": len(model["features"]) - len(imputed),
                 "n_imputed": len(imputed),
                 "imputed_features": imputed,
                 "n_clipped": len(clipped_names),
@@ -234,4 +378,38 @@ class CoxScorer:
         c = results["clinical"]["cohort_percentile"]
         ci = results["clinical_plus_imaging"]["cohort_percentile"]
         results["imaging_percentile_shift"] = round(ci - c, 1)
+        results["input_quality"] = {
+            "completeness_contract": {
+                "max_clinical_imputed": MAX_CLINICAL_IMPUTED,
+                "max_stage_imputed": MAX_STAGE_IMPUTED,
+                "imaging_group_caps": dict(IMAGING_GROUP_CAPS),
+            },
+            "groups": completeness["groups"],
+            "m_stage": m_status,
+            "disclosure": input_quality_disclosure(results, m_status),
+        }
         return results
+
+
+def input_quality_disclosure(models: dict, m_status: dict) -> str:
+    """Deterministic disclosure sentence for a scorer result.
+
+    Names every imputed and clipped feature per model (or states the
+    counts are zero) and the explicit M-stage status. This exact text
+    is what report paths must surface; it is generated in code from
+    the scorer flags, never written by the model.
+    """
+    parts = []
+    for name in ("clinical", "clinical_plus_imaging"):
+        model = models.get(name, {})
+        imputed = model.get("imputed_features", [])
+        clipped = model.get("clipped_features", [])
+        parts.append(
+            f"{name} model: {model.get('n_imputed', 0)} imputed"
+            + (f" ({', '.join(imputed)})" if imputed else "")
+            + f", {model.get('n_clipped', 0)} clipped to the training "
+              "1/99% range"
+            + (f" ({', '.join(clipped)})" if clipped else ""))
+    return ("; ".join(parts)
+            + ". Imputed values are training medians, not measurements. "
+            + m_status["note"] + ".")

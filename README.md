@@ -549,6 +549,14 @@ result tables (`results/`). Example transcripts/reports under
   research/QC and are flagged in metadata, but Cox scoring rejects
   them until feature compatibility with the identity-orientation
   training data is established.
+- Scoring enforces an input-completeness contract: median imputation is
+  supported only for at most 2 of 5 clinical values (at most 1 of
+  T/N/M stage) and for a wholly missing GLCM block (the extractor's
+  tiny-mask case); missing shape/first-order features or a partial
+  GLCM block are rejected rather than scored. Every score and report
+  carries a deterministic disclosure naming each imputed and clipped
+  feature, and a missing M stage is reported as missing (not M0) even
+  though its imputed model input equals the M0 input numerically.
 - The classical CT segmenter is semi-automatic (reference-mask-derived
   seed point), tuned-on-sample median Dice 0.654 (0.597 before failure-
   analysis revision on the same 20 cases) with worst cases ~0.25

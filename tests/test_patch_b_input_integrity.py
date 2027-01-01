@@ -361,24 +361,34 @@ def test_entirely_missing_input_rejected():
 
 
 def test_partial_missing_imputed_and_flagged_by_name():
+    # Patch F supersedes the Patch B expectation: 45 of 46 imaging
+    # features missing is now an unsupported completeness pattern and
+    # is rejected, not scored with flags. The one supported imaging
+    # pattern -- whole GLCM block missing -- is still imputed+flagged.
     scorer = CoxScorer(REPO / "models" / "cox_models.json")
-    features = {"shape_volume_cm3": 60.0}  # 45 of 46 imaging missing
+    with pytest.raises(ValueError, match="unsupported input completeness"):
+        scorer.score(CLINICAL, {"shape_volume_cm3": 60.0})
+    features = _median_features(scorer)
+    glcm = [f for f in features if f.startswith("glcm_")]
+    for name in glcm:
+        features[name] = float("nan")
     scores = scorer.score(CLINICAL, features)
     combined = scores["clinical_plus_imaging"]
-    assert combined["n_imputed"] == 45
-    assert "shape_volume_cm3" not in combined["imputed_features"]
-    assert len(combined["imputed_features"]) == combined["n_imputed"]
+    assert combined["n_imputed"] == len(glcm) == 12
+    assert combined["imputed_features"] == glcm
     assert scores["clinical"]["n_imputed"] == 0
 
 
 @pytest.mark.parametrize("bad", [float("inf"), float("-inf"), "inf", "-Infinity",
                                  "nan", True, "not-a-number", None])
-def test_nonfinite_and_bool_features_imputed_flagged(bad):
+def test_nonfinite_and_bool_features_rejected_as_missing_shape(bad):
+    # Patch F: a non-finite/bool shape feature is missing, and shape
+    # has cap 0 imputed -- rejected, not median-imputed and scored.
     scorer = CoxScorer(REPO / "models" / "cox_models.json")
     features = _median_features(scorer)
     features["shape_volume_cm3"] = bad
-    scores = scorer.score(CLINICAL, features)
-    assert scores["clinical_plus_imaging"]["imputed_features"] == ["shape_volume_cm3"]
+    with pytest.raises(ValueError, match="shape imputed 1/9 exceeds cap 0"):
+        scorer.score(CLINICAL, features)
 
 
 @pytest.mark.parametrize("clinical", [
@@ -442,7 +452,9 @@ def test_tools_surface_missing_and_input_quality_caveat(tmp_path):
     tools = _tools(tmp_path, [_BASE_ROW])
     tools.load_patient(PID)
     features = _median_features(tools.scorer)
-    features["glcm_contrast_mean"] = float("nan")  # GLCM NaN: tiny mask
+    # GLCM NaN: tiny mask -> whole GLCM block missing (Patch F pattern)
+    for name in [f for f in features if f.startswith("glcm_")]:
+        features[name] = float("nan")
     tools.state[PID]["features"] = features
     # Scoring requires proven in-plane identity orientation provenance.
     tools.state[PID]["dicom_meta"] = {
@@ -452,8 +464,9 @@ def test_tools_surface_missing_and_input_quality_caveat(tmp_path):
     assert pct["glcm_contrast_mean"]["value"] is None
     assert pct["glcm_contrast_mean"]["cohort_percentile"] is None  # not 0.0
     cox = tools.cox_risk_score(PID)["cox"]
-    assert cox["clinical_plus_imaging"]["imputed_features"] == ["glcm_contrast_mean"]
+    glcm = [f for f in features if f.startswith("glcm_")]
+    assert cox["clinical_plus_imaging"]["imputed_features"] == glcm
     caveats = tools.generate_report(PID)["required_caveats"]
     disclosure = [c for c in caveats if c.startswith("Input quality")]
-    assert disclosure and "1 imputed (glcm_contrast_mean)" in disclosure[0]
+    assert disclosure and "12 imputed (glcm_contrast_mean" in disclosure[0]
     json.dumps(tools.generate_report(PID), allow_nan=False)  # strict JSON

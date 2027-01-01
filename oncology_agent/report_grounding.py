@@ -90,17 +90,34 @@ class ModelEvidence:
     cohort_percentile: float | None = None
     hazard_ratio_vs_median: float | None = None
     cv_c_index: float | None = None
+    # Input-quality flags (Patch F): counts and names of the features
+    # the scorer median-imputed / clipped for this model.
+    n_imputed: float | None = None
+    n_clipped: float | None = None
+    imputed_features: tuple[str, ...] = ()
+    clipped_features: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, data: object) -> ModelEvidence:
         if not isinstance(data, dict):
             return cls()
+
+        def names(key: str) -> tuple[str, ...]:
+            value = data.get(key)
+            if not isinstance(value, list | tuple):
+                return ()
+            return tuple(str(v) for v in value if isinstance(v, str))
+
         return cls(
             risk_score=_finite_float(data.get("risk_score")),
             cohort_percentile=_finite_float(data.get("cohort_percentile")),
             hazard_ratio_vs_median=_finite_float(
                 data.get("hazard_ratio_vs_median")),
             cv_c_index=_finite_float(data.get("cv_c_index")),
+            n_imputed=_finite_float(data.get("n_imputed")),
+            n_clipped=_finite_float(data.get("n_clipped")),
+            imputed_features=names("imputed_features"),
+            clipped_features=names("clipped_features"),
         )
 
 
@@ -152,6 +169,12 @@ class EvidenceRecord:
     dice_eval_n: float | None = None
     segment_completed: bool = False
     scaffold_caveats: tuple[str, ...] = ()
+    # Patch F: scorer-generated disclosure sentence + explicit M-stage
+    # status ("observed_M0" / "observed_M1" / "missing_imputed").
+    # None only when the tool results carry no input_quality block
+    # (legacy/canned results); real scorer output always has both.
+    input_quality_disclosure: str | None = None
+    m_stage_status: str | None = None
 
     def model(self, name: str | None) -> ModelEvidence | None:
         if name == "clinical":
@@ -220,6 +243,16 @@ class EvidenceRecord:
         cox = cox_tool.get("cox") or scaffold.get("cox") or {}
         if not isinstance(cox, dict):
             cox = {}
+        input_quality = cox.get("input_quality") or {}
+        if not isinstance(input_quality, dict):
+            input_quality = {}
+        m_stage_block = input_quality.get("m_stage") or \
+            cox_tool.get("m_stage") or scaffold.get("m_stage") or {}
+        if not isinstance(m_stage_block, dict):
+            m_stage_block = {}
+        disclosure = _text(input_quality.get("disclosure")) or _text(
+            cox_tool.get("input_quality_disclosure")) or _text(
+            scaffold.get("input_quality_disclosure"))
         training = cox_tool.get("training_cohort") or {}
         dicom = extract.get("dicom") or {}
 
@@ -280,6 +313,8 @@ class EvidenceRecord:
             scaffold_caveats=tuple(
                 text for text in (scaffold.get("required_caveats") or [])
                 if isinstance(text, str)),
+            input_quality_disclosure=disclosure,
+            m_stage_status=_text(m_stage_block.get("status")),
         )
 
 
@@ -551,12 +586,38 @@ class _Validator:
         spans = []
         expected = {"T": self.evidence.t_stage, "N": self.evidence.n_stage,
                     "M": self.evidence.m_stage}
+        # Stage mentions inside verbatim code-supplied text (scaffold
+        # caveats / input-quality disclosure, e.g. "identical to
+        # observed M0") are disclosure, not model stage claims.
+        verbatim_spans = []
+        verbatim = list(self.evidence.scaffold_caveats)
+        if self.evidence.input_quality_disclosure:
+            verbatim.append(self.evidence.input_quality_disclosure)
+        for caveat in verbatim:
+            start = 0
+            while True:
+                index = self.cleaned.find(caveat, start)
+                if index < 0:
+                    break
+                verbatim_spans.append((index, index + len(caveat)))
+                start = index + len(caveat)
         mismatched = []
         for match in _STAGE_RE.finditer(self.cleaned):
+            if any(a <= match.start() < b for a, b in verbatim_spans):
+                spans.append(match.span())
+                continue
             spans.append(match.span())
             letter = next(group for group in match.groups()[::2] if group)
             value = next(group for group in match.groups()[1::2] if group)
             want = expected[letter]
+            # "M stage missing (not M0)" is the required Patch F
+            # disclosure, not an M0 claim; an unnegated M0 for a
+            # missing M still mismatches below.
+            prefix = self.lower[max(0, match.start() - 60):match.start()]
+            if (letter == "M" and want is None and re.search(
+                    r"(?:\bnot\s*\(?\s*|\bnot\b[^.;]{0,40}\bas\s*)$",
+                    prefix)):
+                continue
             if want is None or value != str(want).strip():
                 mismatched.append(match.group(0))
         for match in _OVERALL_STAGE_RE.finditer(self.cleaned):
@@ -607,6 +668,23 @@ class _Validator:
                 r"(?:do not|must not|no) speculat\w*[^.\n]{0,40}survival|"
                 r"survival[^.\n]{0,40}(?:withheld|not speculated)", text)),
         }
+        if self.evidence.input_quality_disclosure is not None:
+            # Patch F: the report must disclose imputed/clipped inputs
+            # by name and the M-stage status; omitting the disclosure
+            # (or a feature name) is a missing caveat, not a style
+            # choice. Verbatim copy of the scorer sentence satisfies
+            # this by construction.
+            named = set()
+            for model in (self.evidence.clinical,
+                          self.evidence.clinical_plus_imaging):
+                named.update(model.imputed_features)
+                named.update(model.clipped_features)
+            disclosed = "input quality" in text and all(
+                name.lower() in text for name in named)
+            if self.evidence.m_stage_status == "missing_imputed":
+                disclosed = disclosed and "m stage missing" in text \
+                    and "not m0" in text
+            caveats["input quality disclosure"] = disclosed
         if self.evidence.segment_completed:
             caveats["segmentation QC caveat"] = bool(re.search(
                 r"semi-automatic|single seed|reference-mask-derived", text)) \
@@ -839,6 +917,13 @@ class _Validator:
         def unit_ok(allowed: frozenset[str]) -> bool:
             return unit not in _KNOWN_UNITS or unit in allowed
 
+        # Imputed/clipped counts: bound to the named model's flags.
+        if re.search(r"imput|clipped|clipping", clause) or re.match(
+                r"\s*(?:imputed|clipped)\b", after):
+            attribute = "n_clipped" if (
+                "clipp" in clause or re.match(r"\s*clipped\b", after)
+            ) else "n_imputed"
+            return model_value(attribute, "count")
         # Imaging percentile shift (percentage points, never percent).
         if re.search(r"\bshift\w*\b[^0-9.;]*$", clause) or \
                 re.match(r"\s*percentage points", after):
@@ -1035,7 +1120,10 @@ class _Validator:
         # Required caveats copied verbatim from the generate_report
         # scaffold are code-supplied constants, not model numeric claims.
         # Paraphrased caveat numbers remain subject to label binding.
-        for caveat in self.evidence.scaffold_caveats:
+        verbatim = list(self.evidence.scaffold_caveats)
+        if self.evidence.input_quality_disclosure:
+            verbatim.append(self.evidence.input_quality_disclosure)
+        for caveat in verbatim:
             start = 0
             while True:
                 index = self.cleaned.find(caveat, start)
@@ -1111,6 +1199,10 @@ def build_fallback_report(evidence: EvidenceRecord,
         overall = f" (overall stage {evidence.overall_stage})" \
             if evidence.overall_stage else ""
         case_bits.append(f"stage {stage}{overall}")
+    if evidence.m_stage_status == "missing_imputed":
+        # Explicitly not M0, even though the imputed model input is
+        # numerically the M0 input (Patch F).
+        case_bits.append("M stage missing (not M0; model input imputed)")
     if case_bits:
         lines.append("- Patient " + evidence.patient_id + ": "
                      + ", ".join(case_bits) + ".")
@@ -1198,7 +1290,25 @@ def build_fallback_report(evidence: EvidenceRecord,
         "- C-index measures rank concordance and is not the "
         "prognostic-covariate correlation rho; sample-size figures are "
         "conditional simulation estimates, not demonstrated savings.")
+    if evidence.input_quality_disclosure:
+        lines.append("- Input quality disclosure: "
+                     + evidence.input_quality_disclosure)
     for caveat in evidence.scaffold_caveats:
+        # Skip scaffold caveats this report already states in its own
+        # deterministic lines (disclosure above; custom-extraction,
+        # C-index/rho, research-demo, and segmentation lines below).
+        # Repeating them verbatim pushed the fallback over the
+        # 600-word cap once the full input-quality disclosure (every
+        # imputed/clipped feature by name) is included.
+        if evidence.input_quality_disclosure and \
+                evidence.input_quality_disclosure in caveat:
+            continue
+        if caveat.startswith((
+                "Imaging features are a custom extraction",
+                "C-index is not the prognostic-covariate",
+                "Research demo on public data",
+                "If segment_tumor_auto was called")):
+            continue
         lines.append("- " + caveat + ".")
     if evidence.dice_eval_median is not None:
         cases = f" on {_fmt(evidence.dice_eval_n, 0)} cases" \
