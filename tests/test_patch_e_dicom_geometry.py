@@ -533,6 +533,9 @@ def test_identity_scoring_unchanged(tmp_path):
                       "input_quality_disclosure":
                           expected["input_quality"]["disclosure"],
                       "m_stage": expected["input_quality"]["m_stage"],
+                      "legacy_stage_codings":
+                          expected["input_quality"]
+                          ["legacy_stage_codings"],
                       "training_cohort": {"n": 422, "events": 373}}
     assert tools.cox_risk_score(PID) == result
 

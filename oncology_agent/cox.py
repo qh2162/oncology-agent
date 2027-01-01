@@ -27,9 +27,21 @@ Patches F/F2):
   errors, not missing-and-flagged, and are never silently coerced.
 * Present-but-out-of-range clinical values are likewise rejected, not
   imputed/clipped into plausibility: age must be in (0, 120] years,
-  T an integer 0-4, N an integer 0-3, M an integer 0-1. Unit-suspect
-  values (age 840 months, age 9999) therefore error instead of
-  scoring.
+  T an integer 0-5, N an integer 0-4, M an integer in {0, 1, 3}
+  (legacy codes below). Unit-suspect values (age 840 months, age
+  9999) and unsupported stage codes (T>=6, N>=5, M=2 or M>=4,
+  negatives, non-integers) therefore error instead of scoring.
+* Legacy stage codes T=5, N=4, M=3 occur in the training cohort and
+  their meanings are lost/unknown in the source (TCIA) data
+  dictionary; they are not reinterpreted as severity. Inference
+  follows the verified historical training handling exactly: M
+  source codes 0/1/3 were binarized M-positive for any positive
+  code, and T=5/N=4 were absorbed by the preprocessor 1/99%
+  clipping (clip_hi T=4.0, N=3.0). Each such code is accepted only
+  with a deterministic disclosure (structured
+  ``legacy_stage_codings`` plus a sentence in the input-quality
+  disclosure) labeling it meaning-unknown legacy coding and naming
+  the handling above.
 * Missing M stage is missing, not M0. Since Patch F2 it is not scored
   at all (below); the completeness error still names it explicitly
   as missing (not M0), because the training median for
@@ -127,14 +139,18 @@ def _is_missing(value: float) -> bool:
     return value != value  # NaN
 
 
-def m_stage_status(clin: dict, imputed_input: float) -> dict:
+def m_stage_status(clin: dict, imputed_input: float,
+                   source_m: float | None = None) -> dict:
     """Observed M0/M1 vs missing-M, explicitly distinguished.
 
     Missing M is no longer scored (Patch F2), but completeness errors
     and legacy scorer dicts still carry this status: the training
     median for ``M_stage_binary`` is 0.0, numerically the M0 input,
     so ``status``/``note`` are the only honest distinction and must
-    never let a missing M be reported as M0.
+    never let a missing M be reported as M0. Source code M=3 is a
+    meaning-unknown legacy coding (not severity): training binarized
+    source M codes 0/1/3 as M-positive for any positive code, so it
+    is reported as its own status, never silently as observed M1.
     """
     value = clin["M_stage_binary"]
     if _is_missing(value):
@@ -147,6 +163,18 @@ def m_stage_status(clin: dict, imputed_input: float) -> dict:
                      "imputation would use model input "
                      f"M_stage_binary={imputed_input:g}, numerically "
                      "identical to observed M0; do not report as M0"),
+        }
+    if source_m is not None and source_m == source_m and int(source_m) == 3:
+        return {
+            "status": "observed_M3_legacy_meaning_unknown",
+            "observed_value": 3,
+            "model_input_M_stage_binary": 1.0,
+            "model_input_is_imputed": False,
+            "note": ("M stage source code 3 is a meaning-unknown "
+                     "legacy coding (not reinterpreted as severity); "
+                     "training binarized source M codes 0/1/3 as "
+                     "M-positive for any positive code, so model "
+                     "input M_stage_binary=1 is measured, not imputed"),
         }
     observed = int(value)
     return {
@@ -224,30 +252,70 @@ def _validate_clinical_range(name: str, value: float, lo: float, hi: float,
     return value
 
 
-def clinical_values(clinical: dict) -> dict[str, float]:
-    """Feature construction must match the training pipeline.
+# Supported stage source codes. T=5, N=4, M=3 are meaning-unknown
+# legacy codings present in the training cohort (meanings lost in the
+# source data dictionary; never reinterpreted as severity) and are
+# handled exactly as in training: T/N absorbed by preprocessor 1/99%
+# clipping (clip_hi T=4.0, N=3.0), M binarized M-positive. Every
+# other code (T>=6, N>=5, M=2 or M>=4, negatives, non-integers) is
+# rejected.
+SUPPORTED_T_CODES = (0, 1, 2, 3, 4, 5)
+SUPPORTED_N_CODES = (0, 1, 2, 3, 4)
+SUPPORTED_M_CODES = (0, 1, 3)
+LEGACY_STAGE_CODES = {"T_stage": 5, "N_stage": 4, "M_stage": 3}
+_LEGACY_HANDLING = {
+    "T_stage": "clipped to 4 by the training preprocessor 1/99% range",
+    "N_stage": "clipped to 3 by the training preprocessor 1/99% range",
+    "M_stage": ("binarized as M-positive (M_stage_binary=1), as in "
+                "training"),
+}
 
-    Raises ``ValueError`` for invalid-present values (unparseable,
-    non-finite, boolean, gender other than male/female) and for
-    present-but-out-of-range age/T/N/M. Legitimately missing fields
-    (absent/``None``/empty/numeric NaN) encode as NaN -- including
-    missing M, which is NaN, not M0; whether a missing pattern may
-    be scored is the scorer's completeness contract, not decided
-    here.
-    """
+
+def _validate_stage_code(name: str, value: float,
+                         supported: tuple[int, ...]) -> float:
+    """Reject a present stage code outside the supported set; NaN passes."""
+    if value != value:  # legitimately missing
+        return value
+    if value != int(value) or int(value) not in supported:
+        codes = ", ".join(str(c) for c in supported)
+        raise ValueError(
+            f"clinical {name}={value:g} outside valid integer codes "
+            f"{{{codes}}}")
+    return value
+
+
+def _legacy_stage_codings(t_stage: float, n_stage: float,
+                          m_stage: float) -> list[dict]:
+    """Deterministic disclosure entries for meaning-unknown legacy codes."""
+    entries = []
+    for field, value in (("T_stage", t_stage), ("N_stage", n_stage),
+                         ("M_stage", m_stage)):
+        if value == value and int(value) == LEGACY_STAGE_CODES[field]:
+            entries.append({
+                "field": field,
+                "source_value": int(value),
+                "meaning": "unknown_legacy_coding",
+                "model_handling": _LEGACY_HANDLING[field],
+            })
+    return entries
+
+
+def _parse_clinical(clinical: dict) -> tuple[dict[str, float], list[dict],
+                                             float]:
+    """(model clinical values, legacy-code disclosures, source M code)."""
     if not isinstance(clinical, dict):
         raise ValueError("clinical must be a dict")
     age = _validate_clinical_range(
         "age", _num(clinical.get("age"), "age"), 0, 120, lo_exclusive=True)
-    t_stage = _validate_clinical_range(
+    t_stage = _validate_stage_code(
         "T_stage", _num(clinical.get("clinical.T.Stage"), "T_stage"),
-        0, 4, integer=True)
-    n_stage = _validate_clinical_range(
+        SUPPORTED_T_CODES)
+    n_stage = _validate_stage_code(
         "N_stage", _num(clinical.get("Clinical.N.Stage"), "N_stage"),
-        0, 3, integer=True)
-    m_stage = _validate_clinical_range(
+        SUPPORTED_N_CODES)
+    m_stage = _validate_stage_code(
         "M_stage", _num(clinical.get("Clinical.M.Stage"), "M_stage"),
-        0, 1, integer=True)
+        SUPPORTED_M_CODES)
     raw_gender = clinical.get("gender")
     if raw_gender is None or (isinstance(raw_gender, float)
                               and math.isnan(raw_gender)) or \
@@ -259,13 +327,43 @@ def clinical_values(clinical: dict) -> dict[str, float]:
     else:
         raise _invalid_present(
             "gender", "expected 'male' or 'female'")
-    return {
+    values = {
         "age": age,
         "T_stage": t_stage,
         "N_stage": n_stage,
+        # Training construction: source M codes 0/1/3, any positive
+        # code is M-positive (M=3 meaning unknown, not severity).
         "M_stage_binary": float("nan") if m_stage != m_stage else float(m_stage > 0),
         "gender_male": gender_male,
     }
+    return values, _legacy_stage_codings(t_stage, n_stage, m_stage), m_stage
+
+
+def clinical_values(clinical: dict) -> dict[str, float]:
+    """Feature construction must match the training pipeline.
+
+    Raises ``ValueError`` for invalid-present values (unparseable,
+    non-finite, boolean, gender other than male/female) and for
+    present-but-unsupported age/T/N/M codes (T integer 0-5, N integer
+    0-4, M integer in {0, 1, 3}; T=5/N=4/M=3 are meaning-unknown
+    legacy codings handled as in training -- see module docstring --
+    and disclosed by the scorer). Legitimately missing fields
+    (absent/``None``/empty/numeric NaN) encode as NaN -- including
+    missing M, which is NaN, not M0; whether a missing pattern may
+    be scored is the scorer's completeness contract, not decided
+    here.
+    """
+    return _parse_clinical(clinical)[0]
+
+
+def legacy_stage_codings(clinical: dict) -> list[dict]:
+    """Meaning-unknown legacy stage codes present in ``clinical``.
+
+    Deterministic T/N/M-ordered disclosure entries (empty when none);
+    raises ``ValueError`` on the same invalid/unsupported input as
+    ``clinical_values``.
+    """
+    return _parse_clinical(clinical)[1]
 
 
 def orientation_scoring_rejection(
@@ -402,17 +500,20 @@ class CoxScorer:
         ``n_clipped``/``clipped_features``, an ``input_quality`` block
         (per-group completeness, explicit ``m_stage`` status, and a
         deterministic ``disclosure`` sentence naming every imputed and
-        clipped feature) so no consumer can present the score without
-        the disclosure being available verbatim.
+        clipped feature, plus any meaning-unknown legacy stage coding
+        T=5/N=4/M=3 and its training handling) so no consumer can
+        present the score without the disclosure being available
+        verbatim.
         """
         if not isinstance(features, dict):
             raise ValueError("features must be a dict")
-        clin = clinical_values(clinical)
+        clin, legacy_codings, source_m = _parse_clinical(clinical)
         completeness = self._completeness(clin, features)
         clinical_model = self.payload["models"]["clinical"]
         m_index = clinical_model["features"].index("M_stage_binary")
         m_status = m_stage_status(
-            clin, clinical_model["preprocessor"]["median"][m_index])
+            clin, clinical_model["preprocessor"]["median"][m_index],
+            source_m=source_m)
         if completeness["violations"]:
             raise ValueError(
                 "unsupported input completeness pattern; refusing to "
@@ -463,12 +564,15 @@ class CoxScorer:
             },
             "groups": completeness["groups"],
             "m_stage": m_status,
-            "disclosure": input_quality_disclosure(results, m_status),
+            "legacy_stage_codings": legacy_codings,
+            "disclosure": input_quality_disclosure(
+                results, m_status, legacy_codings),
         }
         return results
 
 
-def input_quality_disclosure(models: dict, m_status: dict) -> str:
+def input_quality_disclosure(models: dict, m_status: dict,
+                             legacy_codings: list[dict] | None = None) -> str:
     """Deterministic disclosure sentence for a scorer result.
 
     Names every imputed and clipped feature per model (or states the
@@ -487,6 +591,14 @@ def input_quality_disclosure(models: dict, m_status: dict) -> str:
             + f", {model.get('n_clipped', 0)} clipped to the training "
               "1/99% range"
             + (f" ({', '.join(clipped)})" if clipped else ""))
-    return ("; ".join(parts)
+    text = ("; ".join(parts)
             + ". Imputed values are training medians, not measurements. "
             + m_status["note"] + ".")
+    if legacy_codings:
+        named = "; ".join(
+            f"{entry['field']} source code {entry['source_value']} "
+            f"{entry['model_handling']}" for entry in legacy_codings)
+        text += (" Legacy stage coding with unknown meaning (meaning "
+                 "lost in the source data dictionary; not "
+                 f"reinterpreted as severity): {named}.")
+    return text

@@ -604,6 +604,22 @@ result tables (`results/`). Example transcripts/reports under
   feature, and a missing M stage is reported as missing (not M0) in
   the rejection, since training-median imputation would use the same
   model input as observed M0.
+- Legacy stage codes T=5, N=4, and M=3 occur in the training cohort;
+  their meanings are lost/unknown in the source data dictionary and
+  are not reinterpreted as severity. They are accepted exactly as
+  training handled them -- M source codes 0/1/3 binarized M-positive,
+  T=5/N=4 absorbed by preprocessor 1/99% clipping (clip_hi T=4.0,
+  N=3.0) -- and every such score carries a deterministic disclosure
+  labeling the code meaning-unknown legacy coding with that handling.
+  Other out-of-range codes (T>=6, N>=5, M=2 or M>=4, negatives,
+  non-integers, non-numeric) are rejected. At clinical-table
+  ingestion only, the source table's exact ``NA`` missing token in
+  numeric age/T/N/M columns is translated to legitimately missing
+  (then gated/disclosed by the completeness contract above); no
+  other missing token is translated. With extraction at
+  421/422 (above) and this training-aligned clinical validation,
+  end-to-end extract-and-score coverage of the historical cohort is
+  421/422.
 - The classical CT segmenter is semi-automatic (reference-mask-derived
   seed point), tuned-on-sample median Dice 0.654 (0.597 before failure-
   analysis revision on the same 20 cases) with worst cases ~0.25

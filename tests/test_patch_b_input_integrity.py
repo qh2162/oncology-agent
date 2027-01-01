@@ -423,10 +423,13 @@ def test_legitimately_missing_shape_feature_rejected_by_cap():
     dict(CLINICAL, age="9999"),
     dict(CLINICAL, age="0"),
     dict(CLINICAL, age="-5"),
-    dict(CLINICAL, **{"clinical.T.Stage": "5"}),
+    # T=5/N=4/M=3 are supported meaning-unknown legacy codes (see
+    # tests/test_legacy_stage_encoding.py); unsupported codes reject.
+    dict(CLINICAL, **{"clinical.T.Stage": "6"}),
     dict(CLINICAL, **{"clinical.T.Stage": "2.5"}),
-    dict(CLINICAL, **{"Clinical.N.Stage": "4"}),
+    dict(CLINICAL, **{"Clinical.N.Stage": "5"}),
     dict(CLINICAL, **{"Clinical.M.Stage": "2"}),
+    dict(CLINICAL, **{"Clinical.M.Stage": "4"}),
 ])
 def test_out_of_range_clinical_rejected_not_clipped(clinical):
     scorer = CoxScorer(REPO / "models" / "cox_models.json")

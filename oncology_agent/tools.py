@@ -128,7 +128,15 @@ def _allowlisted_clinical(row: dict) -> dict:
     ``ValueError`` via ``clinical_values`` before anything is
     returned, so an invalid value can neither reach the model as
     free text nor be silently median-imputed downstream as if the
-    field were missing. Histology/overall stage are not model
+    field were missing. The one translation at this ingestion layer
+    is the source clinical table's own missing-value token: an exact
+    ``NA`` in a numeric age/T/N/M column (the training table encodes
+    its age 22/422 and T 1/422 missingness this way) becomes ``""``,
+    legitimately missing, and is then gated/disclosed by the
+    completeness contract like any other missing field. No other
+    token is translated (``nan``/``N/A``/lowercase variants remain
+    invalid-present), and the scorer's direct-dict contract is
+    unchanged. Histology/overall stage are not model
     features; they keep their anti-injection canonicalization
     (unrecognized -> ``"unknown"``/``""``).
     """
@@ -147,7 +155,8 @@ def _allowlisted_clinical(row: dict) -> dict:
         elif column == "Overall.Stage":
             clinical[column] = raw if _OVERALL_STAGE_RE.match(raw) else ""
         else:  # numeric: age / T / N / M, validated below
-            clinical[column] = raw
+            # Source-table missing token (exact "NA" only; see above).
+            clinical[column] = "" if raw == "NA" else raw
     # Fail closed on invalid-present / out-of-range values; only a
     # validated dict is ever returned to the model or stored.
     clinical_values(clinical)
@@ -439,6 +448,8 @@ class OncologyTools:
                 "input_quality_disclosure":
                     scores["input_quality"]["disclosure"],
                 "m_stage": scores["input_quality"]["m_stage"],
+                "legacy_stage_codings":
+                    scores["input_quality"]["legacy_stage_codings"],
                 "training_cohort": {"n": 422, "events": 373}}
 
     def cohort_percentile(self, patient_id: str) -> dict:
@@ -518,6 +529,9 @@ class OncologyTools:
                     "disclosure") or _input_quality_caveat(state["cox"]),
             "m_stage":
                 (state["cox"].get("input_quality") or {}).get("m_stage"),
+            "legacy_stage_codings":
+                (state["cox"].get("input_quality") or {}).get(
+                    "legacy_stage_codings", []),
             "key_feature_percentiles": state["percentiles"],
             "required_sections": [
                 "Case summary", "Cox risk score interpretation",
