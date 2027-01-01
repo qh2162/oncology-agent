@@ -83,12 +83,13 @@ def load_ct_and_rtstruct_mask(
     Mirrors the loading in dicom_features.extract_features so masks are
     directly comparable with the training features.
     """
-    # Same DICOM identity validation as feature extraction (Patch B):
+    # Same DICOM identity + geometry validation as feature extraction:
     # PatientID/SeriesInstanceUID/Modality/SOP uniqueness are verified
-    # against the bound patient and series list before any mask is built.
+    # against the bound patient and series list, and orientation /
+    # spacing / contour-plane geometry is validated, before any mask
+    # is built.
     slices, rt, meta = load_validated_series(paths, patient_id)
     mask, used = rasterize_rtstruct_mask(slices, rt, patient_id)
-    d0 = slices[0]
     vol = np.stack(
         [
             d.pixel_array.astype(np.float32) * float(getattr(d, "RescaleSlope", 1))
@@ -97,13 +98,15 @@ def load_ct_and_rtstruct_mask(
         ],
         axis=-1,
     )
-    ps = [float(x) for x in d0.PixelSpacing]
-    if len(slices) > 1 and hasattr(slices[0], "ImagePositionPatient"):
-        zs = sorted(float(d.ImagePositionPatient[2]) for d in slices)
-        dz = float(np.median(np.diff(zs))) if len(zs) > 1 else float(
-            getattr(d0, "SliceThickness", 1))
-    else:
-        dz = float(getattr(d0, "SliceThickness", 1))
+    # Validated geometry (see dicom_features): median slice spacing
+    # along the slice normal, identical to the historical IPP-z median
+    # for identity orientation.
+    ps = meta["geometry"]["pixel_spacing_mm"]
+    dz = meta["geometry"]["slice_spacing_median_mm"]
+    if dz is None:
+        raise ValueError(
+            f"{patient_id}: single CT slice without SliceThickness; "
+            "slice spacing undefined")
     spacing = (ps[0], ps[1], abs(dz))
     meta.update({"roi_names": sorted(used), "mask_voxels": int(mask.sum())})
     return vol, mask, spacing, meta

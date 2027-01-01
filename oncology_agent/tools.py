@@ -335,8 +335,17 @@ class OncologyTools:
             "missing_key_features": missing_key,
             "n_nonfinite_features": len(nonfinite),
             "nonfinite_features": nonfinite,
-            "dicom": {k: meta[k] for k in
-                      ("ct_slices_present", "roi_names", "mask_voxels", "median_hu_in_mask")},
+            "dicom": {
+                **{k: meta[k] for k in
+                   ("ct_slices_present", "roi_names", "mask_voxels",
+                    "median_hu_in_mask")},
+                # Geometry flags for model-compatibility gating: the
+                # training cohort is identity-orientation; missing
+                # slices are flagged, not hidden.
+                "inplane_identity_orientation":
+                    meta["geometry"]["inplane_identity_orientation"],
+                "slice_gap_detected": meta["geometry"]["slice_gap_detected"],
+            },
         }
 
     def cox_risk_score(self, patient_id: str) -> dict:

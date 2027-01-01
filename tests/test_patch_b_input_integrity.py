@@ -65,6 +65,7 @@ def _ct_slice(z, patient_id=PID, series_uid=CT_UID, sop_uid=None,
     ds.FrameOfReferenceUID = for_uid
     ds.Rows = ds.Columns = 32
     ds.PixelSpacing = [1.0, 1.0]
+    ds.ImageOrientationPatient = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
     ds.ImagePositionPatient = [0.0, 0.0, float(z * 3)]
     ds.SliceThickness = 3.0
     ds.InstanceNumber = z + 1

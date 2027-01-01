@@ -538,7 +538,14 @@ result tables (`results/`). Example transcripts/reports under
 - **C-index ≠ ρ**: sample-size rows are labeled scenarios under assumed
   correlations, not derived savings.
 - A few CT series in the source data have missing slices; extraction is
-  tolerant, but volume-type features for those cases run slightly low.
+  tolerant (the gap is flagged in extraction metadata), but volume-type
+  features for those cases run slightly low. DICOM geometry is validated
+  before extraction (orientation basis, slice positions/spacing, contour
+  plane/reference/type); contours are projected through the orientation
+  basis, and non-identity-orientation acquisitions -- none in the
+  training cohort beyond a slice-order direction anomaly -- are flagged
+  in metadata because the grid-based feature definitions were trained on
+  identity-orientation data.
 - The classical CT segmenter is semi-automatic (reference-mask-derived
   seed point), tuned-on-sample median Dice 0.654 (0.597 before failure-
   analysis revision on the same 20 cases) with worst cases ~0.25
