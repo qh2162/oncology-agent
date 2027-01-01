@@ -1,5 +1,14 @@
 # 3-Minute Demo Script — Oncology Imaging Prognostic-Covariate Agent
 
+
+> **2026-12-31 narrative update:** Historical fold-mean C-indices are
+> clinical 0.554 and clinical+imaging 0.608. Later pooled OOF values are
+> clinical 0.5496, log-volume alone 0.6070, clinical+log-volume 0.5975,
+> and clinical+radiomics 0.6064; radiomics beyond clinical+log-volume is
+> not established. External imaging delta was -0.023 (CI includes 0).
+> Contrast cases are in-sample training-cohort illustrations. Trial
+> figures are conditional simulation estimates, not demonstrated savings.
+
 Narration script for a ~3-minute screen recording (terminal + README).
 Spoken text is ~425 words ≈ 3 minutes at a brisk demo pace (~140 wpm). Everything is in
 English. Research demo on public TCIA data — not clinical advice.

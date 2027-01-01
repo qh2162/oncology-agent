@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Offline reproduction check: no secrets, no network, no DICOM download.
 
-Verifies, against the committed files only:
-  1. Headline numbers quoted in README.md match results/*.json.
+Checks quoted numbers against committed result files only (this is not
+full experimental reproduction from raw data):
+  1. Headline numbers quoted in README.md match results/*.json, with
+     per-case median recomputation where rows are shipped.
   2. The locked Cox models in models/cox_models.json score a synthetic
      patient deterministically (median imputation for missing imaging).
   3. The agent tool declarations are intact.
@@ -16,6 +18,7 @@ Exit code is non-zero if any check fails.
 from __future__ import annotations
 
 import json
+import statistics
 import sys
 from pathlib import Path
 
@@ -90,11 +93,72 @@ def check_headline_numbers() -> None:
           horizon["mean_pred_event_recalibrated_oof"], 0.203)
     check("2y mortality observed (KM)", horizon["observed_event_prob_km"], 0.205)
 
-    seg = load_json("results/segmentation_evaluation.json")["summary"]
+    seg_doc = load_json("results/segmentation_evaluation.json")
+    seg = seg_doc["summary"]
     check("segmentation median Dice", seg["dice_median"], 0.654)
+    check("segmentation median Dice recomputed from per-case rows",
+          statistics.median(c["dice"] for c in seg_doc["cases"]), 0.654)
     check("segmentation mean Dice", seg["dice_mean"], 0.616)
     check("segmentation median abs volume error %",
           seg["median_abs_volume_error_pct"], 25.0, tol=0.5)
+
+    volume = load_json("results/volume_centered_summary.json")
+    oof = volume["phase3d_internal_oof"]["pooled_oof_c"]
+    check("volume-centered clinical pooled OOF", oof["M1_clinical"], 0.5496)
+    check("volume-centered log-volume pooled OOF",
+          oof["M2_log_volume_alone"], 0.6070)
+    check("volume-centered clinical+log-volume pooled OOF",
+          oof["M3_clinical_plus_log_volume"], 0.5975)
+    check("volume-centered clinical+radiomics pooled OOF",
+          oof["M5_clinical_plus_custom46_radiomics"], 0.6064)
+    delta = volume["phase3d_internal_oof"]["paired_deltas"]["M5_minus_M3"]
+    check("volume-centered M5-M3 delta", delta["delta_c"], 0.0088)
+    check("volume-centered M5-M3 CI low", delta["ci95"][0], -0.016)
+    check("volume-centered M5-M3 CI high", delta["ci95"][1], 0.034)
+    ext_re = volume["phase4b1_external_reanalysis"]
+    check("external re-analysis M5-M3 delta",
+          ext_re["paired_deltas"]["key_secondary_M5_minus_M3"]["delta_c"],
+          -0.007)
+    check("external mortality overprediction low",
+          ext_re["predicted_to_observed_mortality_ratio_range_across_models_and_horizons"][0],
+          2.1, tol=0)
+    check("external mortality overprediction high",
+          ext_re["predicted_to_observed_mortality_ratio_range_across_models_and_horizons"][1],
+          2.8, tol=0)
+    sim = volume["phase3e_procova_v2_simulation"]["required_n_80pct_power_hr_0.75"]
+    check("conditional simulation no-increment P4-P3 required N",
+          sim["no_incremental_imaging"]["P4_clinical_custom46"]
+          - sim["no_incremental_imaging"]["P3_clinical_logvolume"], -1, tol=0)
+
+    brats = load_json("results/brats_segmentation_evaluation.json")
+    for split, expected_n, expected_median in [
+        ("development", 10, 0.817),
+        ("evaluation", 30, 0.866),
+    ]:
+        cases = brats[split]["cases"]
+        check(f"BraTS {split} n", len(cases), expected_n, tol=0)
+        check(f"BraTS {split} median Dice recomputed from per-case rows",
+              statistics.median(c["dice_whole_tumor"] for c in cases),
+              expected_median)
+        check(f"BraTS {split} summary median Dice",
+              brats[split]["summary"]["dice_median"], expected_median)
+
+    sarcoma = load_json("results/sarcoma_cross_cancer_evaluation.json")
+    # Outcomes are not shipped, so AUCs cannot be recomputed here; these
+    # checks verify quoted aggregates and delta arithmetic only.
+    for name, expected in [
+        ("clinical_only", 0.628),
+        ("imaging_only", 0.508),
+        ("clinical_plus_imaging", 0.520),
+        ("clinical_plus_log_volume_posthoc", 0.674),
+    ]:
+        check(f"sarcoma {name} LOO AUC aggregate",
+              sarcoma["models"][name]["loo_auc"], expected)
+    check("sarcoma delta arithmetic",
+          sarcoma["models"]["clinical_plus_imaging"]["loo_auc"]
+          - sarcoma["models"]["clinical_only"]["loo_auc"], -0.109)
+    check("sarcoma volume-alone AUC aggregate",
+          sarcoma["univariate_tumor_volume_auc"], 0.694)
 
 
 def check_cox_scoring() -> None:

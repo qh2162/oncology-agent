@@ -1,5 +1,14 @@
 # Demo Storyboard — 3 Minutes, Terminal + README
 
+
+> **2026-12-31 narrative update:** Historical fold-mean C-indices are
+> clinical 0.554 and clinical+imaging 0.608. Later pooled OOF values are
+> clinical 0.5496, log-volume alone 0.6070, clinical+log-volume 0.5975,
+> and clinical+radiomics 0.6064; radiomics beyond clinical+log-volume is
+> not established. External imaging delta was -0.023 (CI includes 0).
+> Contrast cases are in-sample training-cohort illustrations. Trial
+> figures are conditional simulation estimates, not demonstrated savings.
+
 Plain-text shot list companion to `docs/demo_script.md` (narration) and
 `examples/demo_transcript_annotated.md` (annotated transcript). Total
 runtime 3:00. One terminal window (~100×36, large font) and one README

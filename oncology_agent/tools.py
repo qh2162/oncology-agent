@@ -259,8 +259,12 @@ class OncologyTools:
             "dice_vs_provided_mask": round(dice, 4),
             "fallback_to_provided_mask": bool(fallback),
             "chosen_volume_cm3": round(ref_cm3 if fallback else pred_cm3, 2),
-            "evaluation_reference": "median Dice 0.654 (IQR 0.492-0.718), "
-                                    "20 cases spanning tumor sizes; "
+            "evaluation_reference": "tuned-on-sample median Dice 0.654 "
+                                    "(IQR 0.492-0.718; 0.597 before "
+                                    "failure-analysis revision on the same "
+                                    "20 volume-rank-stratified cases; seed "
+                                    "derived from the reference mask; "
+                                    "reference is the union of all GTVs); "
                                     "results/segmentation_evaluation.md",
             "note": "QC/feasibility only; Cox features still use the "
                     "provided RTSTRUCT mask",
@@ -281,20 +285,35 @@ class OncologyTools:
             "key_feature_percentiles": state["percentiles"],
             "required_sections": [
                 "Case summary", "Cox risk score interpretation",
-                "What imaging adds over the clinical-only model",
+                "Imaging score relative to the clinical-only model",
                 "Implications for clinical trial design", "Limitations",
             ],
             "required_caveats": [
                 "Imaging features are a custom extraction, not PyRadiomics-standard",
-                "Cross-validated C-index: clinical-only 0.554, "
-                "clinical+imaging 0.608; predictive power is modest",
+                "Historical fold-mean C-index: clinical-only 0.554, "
+                "clinical+imaging 0.608; pooled OOF in the volume-centered "
+                "protocol: clinical 0.5496, log-volume alone 0.6070, "
+                "clinical+log-volume 0.5975, clinical+radiomics 0.6064; "
+                "radiomics beyond clinical+log-volume is not established "
+                "(M5-M3 +0.0088, 95% CI [-0.016, 0.034], conditional on "
+                "fixed OOF predictions); predictive power is modest",
+                "External locked-model validation did not demonstrate an "
+                "imaging increment (delta -0.023, CI includes 0); locked "
+                "absolute risks overpredicted mortality by 2.1-2.8x in "
+                "the later external re-analysis",
+                "The locked model was fit on all 422 training-cohort "
+                "patients; for a cohort member this is an in-sample "
+                "illustration and the cohort percentile includes that "
+                "patient",
                 "C-index is not the prognostic-covariate correlation rho; "
                 "sample-size savings are assumption-based scenarios only",
                 "Research demo on public data, not clinical advice; do not "
                 "speculate about this patient's actual survival",
                 "If segment_tumor_auto was called: it is a semi-automatic "
-                "classical baseline (single seed point), median Dice 0.654 "
-                "vs RTSTRUCT on 20 cases, not a clinical contour",
+                "classical baseline (reference-mask-derived seed point), "
+                "tuned-on-sample median Dice 0.654 vs RTSTRUCT union of "
+                "GTVs on the same 20 cases used for failure-analysis "
+                "revision (0.597 before revision), not a clinical contour",
             ],
             "instruction": "Write the final structured report in English (under 600 words) "
                            "from these numbers only; trust the model scores over intuition "

@@ -105,8 +105,10 @@ class AgentGroundingError(RuntimeError):
 #     exponents (cm3 / cm^3 / cm³) are identifiers/formatting, not claims.
 # Numbers embedded in tool-result strings count as tool numbers, which is
 # how clinical stage strings ("2", "3", "0") and the caveat/instruction
-# constants returned by generate_report (C-indices 0.554/0.608, Dice 0.654
-# on 20 cases, "under 600 words") ground the report. Three tool-result
+# constants returned by generate_report (historical fold-mean C-indices
+# 0.554/0.608, pooled OOF 0.5496/0.6070/0.5975/0.6064, external delta
+# -0.023, tuned-on-sample Dice 0.654 on 20 cases, "under 600 words")
+# ground the report. Three tool-result
 # fields never ground anything: _elapsed_seconds (timing, not data),
 # patient_id/PatientID (identifier), and roi_names (free text from the
 # DICOM RTSTRUCT, i.e. untrusted labels). Derived arithmetic the tools did

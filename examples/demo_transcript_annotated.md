@@ -1,5 +1,14 @@
 # Annotated Demo Transcript
 
+
+> **2026-12-31 narrative update:** Historical fold-mean C-indices are
+> clinical 0.554 and clinical+imaging 0.608. Later pooled OOF values are
+> clinical 0.5496, log-volume alone 0.6070, clinical+log-volume 0.5975,
+> and clinical+radiomics 0.6064; radiomics beyond clinical+log-volume is
+> not established. External imaging delta was -0.023 (CI includes 0).
+> Contrast cases are in-sample training-cohort illustrations. Trial
+> figures are conditional simulation estimates, not demonstrated savings.
+
 > **What this is:** a clean, annotated transcript assembled from the real
 > recorded run of 2026-12-21 (`examples/demo_log.txt`,
 > `examples/transcript_LUNG1-001.md`, `examples/transcript_LUNG1-091.md`,
@@ -133,8 +142,9 @@ Annotations (from `report_LUNG1-091.md`):
 
 - Ridge-Cox, 5-fold CV, n=422, 373 events: clinical-only C-index
   **0.554 ± 0.027**; imaging-only 0.597 ± 0.031; clinical+imaging
-  **0.608 ± 0.029**. Imaging gain **+0.054** (paired fold gain
-  +0.054 ± 0.029). 0.5 is chance; 0.608 is real but modest.
+  **0.608 ± 0.029**. Historical fold-mean gain **+0.054** (paired fold gain
+  +0.054 ± 0.029); later volume-centered analysis does not establish
+  radiomics beyond clinical + log-volume.
 - Sample-size logic: adjusting for a baseline prognostic score
   correlated with outcome at ρ scales residual variance, and roughly the
   required sample size, by (1 − ρ²). **C-index is not ρ** — the table is
@@ -148,9 +158,8 @@ Annotations (from `report_LUNG1-091.md`):
   | 0.4 | 0.5 | 0.893 | 10.7% |
   | 0.4 | 0.6 | 0.762 | 23.8% |
 
-- Narration cue: even ~10% on a 400-patient oncology trial is tens of
-  patients and millions of dollars, inside the regulator-recognized
-  covariate-adjustment framework. The randomized trial stays intact;
+- Narration cue: these are conditional scenarios, not demonstrated
+  savings; external non-replication means transport must be shown first. The randomized trial stays intact;
   nothing replaces a control arm.
 
 ## 2:35–3:00 — Limitations and close
@@ -161,8 +170,9 @@ Annotations (from `report_LUNG1-091.md`):
   (PyRadiomics would not build on Python 3.12 in the dev environment);
   definitions are fixed and shared between training and live extraction,
   but values are not directly comparable to PyRadiomics output.
-- Predictive power is modest (CV C-index 0.608) and single-cohort; no
-  external validation. In-sample performance is not quoted as evidence.
+- Predictive power is modest; external locked-model validation did not
+  demonstrate an imaging increment (delta -0.023, CI includes 0), and
+  contrast cases are in-sample illustrations.
 - C-index ≠ ρ: sample-size rows are labeled scenarios under assumed
   correlations.
 - A few source CT series have missing slices; volume-type features for
@@ -171,5 +181,6 @@ Annotations (from `report_LUNG1-091.md`):
   advice.
 
 Narration cue: what the demo proves is the pattern — a locked
-statistical model computes, an agent communicates, and baseline imaging
-measurably sharpens prognostic stratification.
+statistical model computes, an agent communicates, and the historical
+imaging score moves in-sample percentiles, while volume-centered and
+external results bound any incremental claim.

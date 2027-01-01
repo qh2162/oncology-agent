@@ -1,8 +1,12 @@
 """Ridge-Cox risk scoring from the exported model JSON.
 
 Models were trained on the full TCIA NSCLC-Radiomics cohort (n=422,
-373 events). Cross-validated C-index: clinical-only 0.554,
-clinical+imaging 0.608. See results/modeling_results.json.
+373 events). Historical fold-mean C-index: clinical-only 0.554,
+clinical+imaging 0.608 (cv_c_index_reference values are fold means).
+Pooled OOF values in the later volume-centered protocol are clinical
+0.5496 and clinical+radiomics 0.6064; radiomics beyond clinical +
+log-volume is not established. See results/modeling_results.json and
+results/volume_centered_summary.md.
 """
 from __future__ import annotations
 

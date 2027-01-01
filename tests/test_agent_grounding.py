@@ -468,5 +468,14 @@ def test_shipped_example_reports_pass_grounding():
                 completed.append(name)
                 _collect_tool_numbers(result, patient_id, tool_numbers)
         assert completed == REQUIRED
+        # Example reports were editorially updated with the current
+        # volume-centered/external bounds. Patient-specific tool results
+        # remain the historical transcript values; numbers in the added
+        # bounds must trace to the current generate_report scaffold.
+        tools = OncologyTools.__new__(OncologyTools)
+        tools.state = {patient_id: {"clinical": {}, "cox": {},
+                                    "percentiles": {}}}
+        _collect_tool_numbers(tools.generate_report(patient_id),
+                              patient_id, tool_numbers)
         assert OncologyAgent._validate_final(
             report, patient_id, completed, tool_numbers) == []

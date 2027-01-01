@@ -90,9 +90,17 @@ only). Full detail: [`results/modeling_results.json`](results/modeling_results.j
 | Imaging only | 46 radiomics | 0.597 ± 0.031 | 0.597 |
 | Clinical + imaging | 51 | **0.608 ± 0.029** | 0.606 |
 
-Imaging adds **+0.054** C-index over clinical variables alone
-(paired fold gain +0.054 ± 0.029). C-index 0.5 is chance; 0.608 is a real
-but modest signal, in line with published radiomics signatures (0.60–0.65).
+Historical fold-mean C-indices are 0.554 (clinical) and 0.608
+(clinical + imaging), a paired fold gain of +0.054 ± 0.029; pooled OOF
+values are 0.550 and 0.606 in this protocol. C-index 0.5 is chance, so
+the internal signal is modest. This historical gain must be read with the
+volume-centered update below: pooled OOF clinical 0.5496, log-volume
+alone 0.6070, clinical + log-volume 0.5975, and clinical + radiomics
+0.6064; radiomics beyond clinical + log-volume is not established
+(M5-M3 +0.0088, 95% CI [-0.016, 0.034], conditional on fixed OOF
+predictions). Externally, the imaging gain did not replicate
+(delta -0.023, CI includes 0), and locked absolute risks overpredicted
+mortality by 2.1-2.8x in the later re-analysis.
 
 Cohort flow: the source table contains 422 patients from TCIA
 NSCLC-Radiomics. The modeling code deduplicates by `PatientID`
@@ -118,11 +126,12 @@ assumption-based scenarios, not estimates derived from the C-index gain.
 | 0.4 | 0.5 | 0.893 | 10.7% |
 | 0.4 | 0.6 | 0.762 | 23.8% |
 
-At oncology-trial per-patient costs, even a 10% saving on a 400-patient
-trial is tens of patients and millions of dollars — the business case for
-imaging-enhanced prognostic covariates (digital-twin-style adjustment),
-within the regulator-recognized covariate-adjustment framework. The
-randomized trial itself stays intact; nothing here replaces a control arm.
+These are conditional simulation scenarios under assumed correlations,
+not demonstrated savings from this score. Any realized saving would
+require a locked score that transports to the trial population; external
+non-replication and the volume-centered result mean an imaging-specific
+saving is not established here. The randomized trial itself stays intact;
+nothing here replaces a control arm.
 
 ### PyRadiomics-standard comparison
 
@@ -136,8 +145,10 @@ resampling) for all 422 patients and modeled with the identical protocol
 | Imaging only | 0.597 ± 0.031 | 0.603 ± 0.018 |
 | Clinical + imaging | 0.608 ± 0.029 | 0.608 ± 0.016 |
 
-Gain over clinical-only is +0.054 for both feature sets. The custom
-extraction is therefore not inflating the result. Detail:
+Historical fold-mean gain over clinical-only is +0.054 for both feature
+sets, so the custom extraction is not obviously inflating that historical
+contrast. It does not establish radiomics beyond tumor volume (see the
+volume-centered update). Detail:
 [`results/pyradiomics_comparison.md`](results/pyradiomics_comparison.md).
 Wavelet/LoG filtered features remain untested.
 
@@ -175,17 +186,22 @@ Prespecified domain-adaptation strategies were then tested without
 leaking test outcomes (adaptation estimated in external training folds
 only; all strategies reported). Shift is extreme: an imaging-only domain
 classifier separates the cohorts at AUC 0.986, and median feature PSI is
-1.48 (imaging) vs 0.13 (clinical). **No strategy beats locked
-clinical-only (0.660) externally**: quantile harmonization 0.627,
+1.48 (imaging) vs 0.13 (clinical). Headline strategy values below are
+repeat-mean CV estimates, while delta CIs in the result file come from a
+single OOF score set; the two estimands should not be mixed. **No
+imaging adaptation strategy beats locked clinical-only (0.660)
+externally**: quantile harmonization 0.627,
 tighter winsorizing 0.627–0.631, imaging refit with locked clinical
 offset 0.648, prior-centered transfer refit 0.655 (a tie), pooled
 training 0.599–0.620; imaging refit within the external cohort reaches
-only 0.580 CV vs 0.671 for clinical refit. Recalibration does fix
-absolute risk (predicted 2-year mortality 0.551 locked vs 0.203
-recalibrated, observed 0.205; calibration slope 1.86 → 0.96) but cannot
-change discrimination. Conclusion: calibration transports after
-recalibration; the imaging discrimination gain does not, because the
-signal itself is weak in this early-stage case-mix. Detail:
+only 0.580 CV vs 0.671 for the diagnostic clinical-only refit (a refit,
+not a locked-model adaptation, so it does not contradict the preceding
+sentence). Recalibration estimated on the external cohort can align
+absolute risk there (predicted 2-year mortality 0.551 locked vs 0.203
+recalibrated, observed 0.205; calibration slope 1.86 → 0.96), but that
+is refitting in the target cohort, not calibration transport, and it
+cannot change discrimination. The imaging discrimination gain was not
+demonstrated externally. Detail:
 [`results/external_validation.md`](results/external_validation.md) (v2
 section) and
 [`results/external_validation_adaptation.json`](results/external_validation_adaptation.json).
@@ -212,7 +228,13 @@ under the no-incremental-imaging scenario (a conditional simulation
 estimate). These results bound the imaging claim and do not replace
 the historical numbers above.
 
-### Contrast cases (see `examples/`)
+### Contrast cases (in-sample illustrations; see `examples/`)
+
+Both patients are members of the 422-patient training cohort. The locked
+model was fit on all 422 patients including them, and cohort percentiles
+include the patient being scored. These are in-sample illustrations of
+score movement, not validation cases; withheld outcomes are shown only as
+historical context.
 
 - **LUNG1-001** (78.7y, stage IIIb): clinical-only percentile 98.3 →
   clinical+imaging **75.6**. Imaging revises an extreme clinical risk
@@ -228,11 +250,19 @@ RTSTRUCT contour, on CPU only? A classical **semi-automatic** baseline
 (seeded geodesic region growing; prior information is exactly one seed
 point inside the tumor, simulating a clinician click) reaches
 **median Dice 0.654 (IQR 0.492-0.718, mean 0.616)** against RTSTRUCT on
-20 cases spanning 0.85-676 cm3, at ~3 s/case, with median absolute
+20 volume-rank-stratified cases spanning 0.85-676 cm3, at ~3 s/case,
+with median absolute
 volume error 25%. Worst cases (Dice 0.25-0.50) are mostly multifocal
 disease (a single seed cannot recover satellite lesions) and leakage
 where tumor broadly contacts mediastinum/chest wall at identical HU.
-Plain HU thresholding + connected components was tried first and fails
+The radius-prior form was revised after failure analysis on this same
+20-case sample (median Dice 0.597 → 0.654), so 0.654 is a
+tuned-on-sample feasibility number, not an unbiased held-out estimate.
+The seed is derived from the reference mask (centroid-nearest solid
+voxel), which is stronger prior information than an unaided clinician
+click, and the reference is the union of all GTVs, which a single seed
+structurally cannot recover for multifocal disease. Plain HU
+thresholding + connected components was tried first and fails
 catastrophically (soft tissue is one giant component; Dice <0.2).
 Pretrained learned options were assessed but not run: the in-domain
 nnU-Net (MIC-DKFZ, CV Dice 0.650) was trained on this cohort, so
@@ -243,8 +273,8 @@ GPU-oriented. The segmenter is exposed as the optional agent tool
 reported prognostic C-indices used **provided masks** for the radiomics
 features — RTSTRUCT contours internally and DICOM SEG externally — never
 the automatic segmentations. The sensitivity of the C-index to
-substituting automatic masks (median Dice 0.654, median absolute volume
-error 25%) was not measured, so no error-propagation estimate from
+substituting automatic masks (tuned-on-sample median Dice 0.654, median
+absolute volume error 25%) was not measured, so no error-propagation estimate from
 segmentation error to prognostic performance can be quoted from the
 existing results. Detail:
 [`results/segmentation_evaluation.md`](results/segmentation_evaluation.md).
@@ -258,9 +288,10 @@ download; 40 of 484 labelled cases fetched by HTTP Range, seed 42,
 duplicates BRATS_275-294 excluded), a fully automatic FLAIR variant
 (robust median/MAD z-score; seed = bright interior voxel of the best
 z > 1.5 hyperintense component; grow the seeded z > 1.35 component;
-thresholds selected on 10 development cases, then frozen) reaches
-**median whole-tumor Dice 0.866 (IQR 0.727-0.916, mean 0.813)** on the
-30 held-out evaluation cases (bootstrap 95% CI for the median
+thresholds selected on 10 development cases, then frozen; no separate
+tuning log is shipped) reaches **median whole-tumor Dice 0.866
+(IQR 0.727-0.916, mean 0.813)** on the 30 evaluation cases held out
+from threshold selection (bootstrap 95% CI for the median
 0.754-0.909), with the automatic seed inside the
 reference whole tumor in 30/30 cases, median absolute volume error
 15.7%, and a recorded median runtime of 11.1 s/case end to end
@@ -305,7 +336,13 @@ give leave-one-out AUC **0.508 (95% CI 0.347-0.671)** imaging-only and
 **0.520 (0.361-0.684)** clinical+imaging, versus **0.628
 (0.470-0.777)** for clinical variables alone (age, sex, grade, site);
 adding imaging changes AUC by -0.109 (CI -0.266 to +0.045). Repeated
-stratified 5-fold medians tell the same story (0.556 / 0.582 / 0.672).
+stratified 5-fold AUC medians are clinical 0.672, imaging 0.556, and
+clinical+imaging 0.582. Headline lambda=10 was pre-specified in the
+analysis script, but no dated protocol is shipped and ranking is
+lambda-sensitive (clinical LOO AUC 0.648 at lambda 0.1/1, 0.628 at 10,
+0.442 at 100); imaging-only remains at or below 0.52 across that grid.
+Outcomes are not shipped, so these AUCs cannot be recomputed from the
+repository artifact alone.
 The one clear imaging signal is tumor size itself: volume alone has
 AUC 0.694 (median 426 vs 292 cm3 by outcome), and a post-hoc
 clinical + log-volume model reaches 0.674 (0.520-0.815) — labeled
@@ -356,8 +393,9 @@ Outputs: console tool-call trace, `examples/transcript_<PatientID>.md`
 
 ## Reproducibility
 
-- **One command, offline:** `./reproduce.sh` verifies every headline
-  number quoted above against the committed `results/*.json` files,
+- **One command, offline:** `./reproduce.sh` checks quoted numbers
+  against the committed `results/*.json` files (including volume-centered,
+  BraTS per-case, and sarcoma aggregate headlines),
   scores a synthetic patient with the locked models in
   `models/cox_models.json`, checks the tool declarations, runs a
   synthetic segmentation check (skipped gracefully if scikit-image is
@@ -475,7 +513,8 @@ result tables (`results/`). Example transcripts/reports under
   from RTSTRUCT contours), shared between cohort training and live
   extraction. A PyRadiomics-standard re-extraction gives essentially the
   same C-index (above), but live agent values are not PyRadiomics output.
-- Predictive power is modest (CV C-index 0.608). External validation on an
+- Predictive power is modest (historical fold-mean CV C-index 0.608;
+  pooled OOF 0.6064 in the volume-centered protocol). External validation on an
   early-stage surgical cohort did **not** replicate the imaging gain
   (delta −0.023, CI includes 0), and no prespecified domain-adaptation
   strategy (harmonization, winsorizing, transfer refit, pooling)
@@ -492,8 +531,10 @@ result tables (`results/`). Example transcripts/reports under
   correlations, not derived savings.
 - A few CT series in the source data have missing slices; extraction is
   tolerant, but volume-type features for those cases run slightly low.
-- The classical CT segmenter is semi-automatic (seed point), median Dice
-  0.654 with worst cases ~0.25 (multifocal disease, soft-tissue
+- The classical CT segmenter is semi-automatic (reference-mask-derived
+  seed point), tuned-on-sample median Dice 0.654 (0.597 before failure-
+  analysis revision on the same 20 cases) with worst cases ~0.25
+  (multifocal disease, soft-tissue
   leakage); it is a QC/feasibility aid, not a clinical contour, and its
   masks do not feed the Cox model. The automatic FLAIR variant
   (median whole-tumor Dice 0.866 on 30 MSD/BraTS cases) fails on
@@ -503,8 +544,9 @@ result tables (`results/`). Example transcripts/reports under
   not from the dataset distribution.
 - The cross-cancer sarcoma check is n=51 with 19 events, so its AUC
   intervals are wide; T2FS and STIR are pooled, the binary endpoint
-  ignores follow-up duration, and the clinical + log-volume model is
-  post-hoc. It shows the full feature set does not transport at this
+  ignores follow-up duration, headline lambda ranking is sensitive to
+  lambda, outcomes are not shipped for recomputation, and the clinical +
+  log-volume model is post-hoc. It shows the full feature set does not transport at this
   sample size, not that sarcoma MRI carries no prognostic signal
   (tumor volume alone: AUC 0.694).
 - Research demo on public data. Not a medical device, not clinical advice.
