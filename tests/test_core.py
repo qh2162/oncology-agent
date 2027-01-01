@@ -34,7 +34,11 @@ def test_clinical_values_encoding():
     assert math.isnan(vals["age"])
     assert vals["M_stage_binary"] == 1.0
     assert vals["gender_male"] == 0.0
-    assert math.isnan(clinical_values({"gender": "unknown"})["gender_male"])
+    # Patch F2: legitimately missing gender encodes NaN; a present
+    # "unknown" is invalid-present and rejected, not imputed.
+    assert math.isnan(clinical_values({"gender": ""})["gender_male"])
+    with pytest.raises(ValueError, match="invalid present value for gender"):
+        clinical_values({"gender": "unknown"})
 
 
 def test_percentile_of_edges():

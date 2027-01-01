@@ -8,26 +8,35 @@ Pooled OOF values in the later volume-centered protocol are clinical
 log-volume is not established. See results/modeling_results.json and
 results/volume_centered_summary.md.
 
-Input-integrity contract (Patch B, plan items 25-26):
+Input-integrity contract (Patch B, plan items 25-26; tightened by
+Patches F/F2):
 
-* Missing/unparseable values follow the frozen training preprocessor
-  only: median-impute, then clip to the training 1/99% range, then
-  standardize. Every imputed/clipped feature is reported by name and
-  count per model -- imputation is never silent.
-* Missing M stage is missing (NaN -> median-imputed and flagged), not
-  M0. (Previously missing/unparseable M silently became 0.0, so scores
-  for M-missing patients change; complete-input scores are unchanged.)
-* Present-but-invalid clinical values are rejected, not imputed/clipped
-  into plausibility: age must be in (0, 120] years, T an integer 0-4,
-  N an integer 0-3, M an integer 0-1. Unit-suspect values (age 840
-  months, age 9999) therefore error instead of scoring.
-* ``_num`` rejects booleans and non-finite values (``inf``/``nan`` in
-  any spelling) as missing. Deliberately unparsed forms -- ``"T2"``,
-  ``"70 years"``, gender ``"M"`` -- are likewise missing-and-flagged,
-  never silently coerced.
-* Entirely missing input is rejected: all five clinical values missing,
-  or no finite imaging feature at all, raises ``ValueError`` instead of
-  returning a median-patient score dressed as a patient score.
+* Legitimately missing values -- an absent key, ``None``, an empty or
+  whitespace-only string, or a numeric NaN sentinel -- follow the
+  frozen training preprocessor only: median-impute, then clip to the
+  training 1/99% range, then standardize. Every imputed/clipped
+  feature is reported by name and count per model -- imputation is
+  never silent.
+* Invalid-present values are a different thing from missing and are
+  rejected, never collapsed to missing and imputed: a non-empty
+  unparseable string (``"70 years"``, ``"T2"``, ``"nan"``), a
+  non-finite number or spelling (``inf``/``-Infinity``, numeric or
+  string), a boolean (``True`` must not become T stage 1), or a
+  gender other than male/female (``"unknown"``, ``"M"``) raises
+  ``ValueError`` naming the field. Deliberately unparsed forms are
+  errors, not missing-and-flagged, and are never silently coerced.
+* Present-but-out-of-range clinical values are likewise rejected, not
+  imputed/clipped into plausibility: age must be in (0, 120] years,
+  T an integer 0-4, N an integer 0-3, M an integer 0-1. Unit-suspect
+  values (age 840 months, age 9999) therefore error instead of
+  scoring.
+* Missing M stage is missing, not M0. Since Patch F2 it is not scored
+  at all (below); the completeness error still names it explicitly
+  as missing (not M0), because the training median for
+  ``M_stage_binary`` is 0.0 and an imputed M would be numerically
+  identical to observed M0.
+* Entirely missing input is rejected instead of returning a
+  median-patient score dressed as a patient score.
 
 Orientation contract: the grid-based imaging features were trained on
 identity in-plane orientation (ImageOrientationPatient
@@ -47,34 +56,34 @@ itself scores a feature dict (e.g. training-table features) and has
 no DICOM provenance; DICOM-derived features must reach it through
 the gated tool pathway.
 
-Completeness contract (Patch F): imputation is supported only for the
-patterns the training data / feature producer actually exhibit, not for
-arbitrary sparse input. Evidence in this repo: training clinical
-missingness (n=422, ``results/modeling_results.json``) is age 22, T 1,
-N/M/gender 0; the 10 shipped cohort feature distributions (including
-two GLCM features) are finite for all 422 patients; the external locked
-validation needed no imputation at all. No per-patient joint
-missingness pattern and no imaging missingness counts are shipped, so
-the caps below are a conservative documented policy, not a fitted
-threshold:
+Completeness contract (Patch F, tightened by Patch F2): imputation is
+supported only for the missingness the training data actually
+exhibit, not for arbitrary sparse input. Evidence in this repo:
+training clinical missingness (n=422, ``results/modeling_results.json``)
+is age 22 (5.2%), T 1 (0.24%), N/M/gender 0; the 10 shipped cohort
+feature distributions (including two GLCM features) are finite for
+all 422 patients; the external locked validation needed no
+imputation at all. No per-patient joint missingness pattern and no
+imaging missingness counts are shipped -- in particular there is no
+evidence age and T were ever jointly missing, and none that any
+imaging feature (including a whole GLCM block, the extractor's
+tiny-mask mechanism) was missing in training. The scoreable patterns
+are therefore exactly:
 
-* clinical: at most 2 of 5 imputed, and at most 1 of the 3 stage
-  features (T/N/M) -- a score must not rest on a mostly-imputed
-  clinical record or an essentially unknown stage;
-* shape (9) and first-order (25) imaging: 0 imputed. The extractor
-  always produces them for a non-empty mask, they carry the dominant
-  volume signal, and no training missingness is recorded for them;
-  a missing value here is an extraction/corruption failure;
-* GLCM (12): all present, or the whole block missing. All-or-none is
-  the extractor's only missingness mechanism (no slice with >=20 mask
-  voxels -> every GLCM feature NaN); a partial block is inconsistent
-  input. The whole-block case is scored but disclosed by name.
+* complete input (0 of 51 combined-model features imputed);
+* age-only missing (1 of 51 imputed);
+* T-stage-only missing (1 of 51 imputed).
 
-Anything else -- e.g. 49 of 51 combined-model features imputed -- is
-rejected with the offending pattern named. Missing M is distinguished
-from observed M0 in every output and error: the training median for
-``M_stage_binary`` is 0.0, so an imputed M is numerically identical to
-M0 and only the explicit ``m_stage`` status/disclosure separates them."""
+Everything else is rejected with the offending pattern named:
+N/M/gender missing (never missing in training), joint age+T missing
+(no joint-pattern evidence), and any imaging missing -- shape,
+first-order, GLCM partial or whole-block alike. Patch F additionally
+admitted up to 2 clinical missing and a whole GLCM block (14/51);
+F2 withdraws both as unevidenced. Complete-input scores are
+bit-identical to Patch F; age-only/T-only scores are unchanged too.
+The deterministic disclosure naming every imputed/clipped feature
+and the explicit M-stage status is preserved in every output.
+"""
 from __future__ import annotations
 
 import json
@@ -83,11 +92,15 @@ from pathlib import Path
 
 CLINICAL_FEATURES = ("age", "T_stage", "N_stage", "M_stage_binary", "gender_male")
 STAGE_FEATURES = ("T_stage", "N_stage", "M_stage_binary")
-# Patch F completeness caps (see module docstring for justification).
-MAX_CLINICAL_IMPUTED = 2
+# Patch F2 completeness contract (see module docstring). The only
+# scoreable missingness patterns, as tuples of imputed clinical
+# features in CLINICAL_FEATURES order; imaging caps are all zero, so
+# at most 1 of the 51 combined-model features is ever imputed.
+SCOREABLE_MISSING_PATTERNS = ((), ("age",), ("T_stage",))
+MAX_CLINICAL_IMPUTED = 1
 MAX_STAGE_IMPUTED = 1
-IMAGING_GROUP_CAPS = {"shape": 0, "first_order": 0, "glcm": "all_or_none",
-                      "other": 0}
+MAX_COMBINED_IMPUTED = 1
+IMAGING_GROUP_CAPS = {"shape": 0, "first_order": 0, "glcm": 0, "other": 0}
 
 
 def _feature_group(name: str) -> str:
@@ -107,12 +120,13 @@ def _is_missing(value: float) -> bool:
 
 
 def m_stage_status(clin: dict, imputed_input: float) -> dict:
-    """Observed M0/M1 vs missing-M-imputed, explicitly distinguished.
+    """Observed M0/M1 vs missing-M, explicitly distinguished.
 
-    The imputed model input equals the training median (0.0 for the
-    shipped model), which is numerically the M0 input; ``status`` and
-    ``note`` are the only honest distinction, so they travel with
-    every score output and completeness error.
+    Missing M is no longer scored (Patch F2), but completeness errors
+    and legacy scorer dicts still carry this status: the training
+    median for ``M_stage_binary`` is 0.0, numerically the M0 input,
+    so ``status``/``note`` are the only honest distinction and must
+    never let a missing M be reported as M0.
     """
     value = clin["M_stage_binary"]
     if _is_missing(value):
@@ -121,10 +135,10 @@ def m_stage_status(clin: dict, imputed_input: float) -> dict:
             "observed_value": None,
             "model_input_M_stage_binary": imputed_input,
             "model_input_is_imputed": True,
-            "note": ("M stage missing (not M0): imputed model input "
-                     f"M_stage_binary={imputed_input:g} (training "
-                     "median), numerically identical to observed M0; "
-                     "do not report as M0"),
+            "note": ("M stage missing (not M0): training-median "
+                     "imputation would use model input "
+                     f"M_stage_binary={imputed_input:g}, numerically "
+                     "identical to observed M0; do not report as M0"),
         }
     observed = int(value)
     return {
@@ -137,24 +151,49 @@ def m_stage_status(clin: dict, imputed_input: float) -> dict:
     }
 
 
-def _num(value: object) -> float:
-    """Parse a finite float; NaN for missing/unparseable/non-finite.
+def _invalid_present(name: str, kind: str) -> ValueError:
+    # The raw value is deliberately not echoed: it is untrusted input
+    # (free text from a clinical table) and the field + kind are what
+    # the caller needs to fix the record.
+    return ValueError(
+        f"invalid present value for {name} ({kind}); refusing to "
+        "treat it as missing or impute it -- supply a valid value or "
+        "leave the field empty if it is genuinely missing")
 
-    Booleans are not numbers here (``True`` must not become T stage 1),
-    and ``inf``/``nan`` -- numeric or string -- are missing, not values
-    to be clipped into the training range.
+
+def _num(value: object, name: str = "value") -> float:
+    """Parse a finite float; NaN only for legitimately missing input.
+
+    Legitimately missing is exactly: ``None`` (including an absent
+    key), an empty/whitespace-only string, or a numeric NaN sentinel
+    (the feature extractor's missing marker). Anything else present
+    but not a finite number -- ``"70 years"``, ``"T2"``, ``"nan"``,
+    ``inf`` in any spelling, a boolean, a list -- is invalid-present
+    and raises ``ValueError``; it is never collapsed to missing and
+    median-imputed (Patch F2).
     """
-    if isinstance(value, bool) or value is None:
+    if value is None:
         return float("nan")
+    if isinstance(value, bool):
+        raise _invalid_present(name, "boolean is not a number")
     if isinstance(value, str):
         value = value.strip()
         if not value:
             return float("nan")
     try:
         parsed = float(value)
-    except (TypeError, ValueError):
-        return float("nan")
-    return parsed if math.isfinite(parsed) else float("nan")
+    except (TypeError, ValueError, OverflowError):
+        kind = ("non-numeric string" if isinstance(value, str)
+                else f"unsupported type {type(value).__name__}")
+        raise _invalid_present(name, kind) from None
+    if math.isnan(parsed):
+        if isinstance(value, str):
+            # A present "nan" token is not an empty field.
+            raise _invalid_present(name, "non-numeric string")
+        return float("nan")  # numeric NaN sentinel: legitimately missing
+    if not math.isfinite(parsed):
+        raise _invalid_present(name, "non-finite number")
+    return parsed
 
 
 def _validate_clinical_range(name: str, value: float, lo: float, hi: float,
@@ -162,12 +201,12 @@ def _validate_clinical_range(name: str, value: float, lo: float, hi: float,
                              lo_exclusive: bool = False) -> float:
     """Reject a present-but-implausible clinical value; pass NaN through.
 
-    Missing (NaN) is handled by the frozen imputation contract and
-    flagged in the score output. A present value outside its clinical
-    range is a data error (wrong unit, wrong column, corrupt row) and
-    must not be clipped into a plausible-looking score.
+    Missing (NaN) is handled by the completeness contract and, when
+    scoreable, flagged in the score output. A present value outside
+    its clinical range is a data error (wrong unit, wrong column,
+    corrupt row) and must not be clipped into a plausible score.
     """
-    if value != value:  # missing: imputed + flagged downstream
+    if value != value:  # legitimately missing
         return value
     below = value <= lo if lo_exclusive else value < lo
     if below or value > hi or (integer and value != int(value)):
@@ -180,26 +219,44 @@ def _validate_clinical_range(name: str, value: float, lo: float, hi: float,
 def clinical_values(clinical: dict) -> dict[str, float]:
     """Feature construction must match the training pipeline.
 
-    Raises ``ValueError`` for present-but-out-of-range age/T/N/M.
-    Missing M is NaN (median-imputed + flagged by the scorer), not M0.
+    Raises ``ValueError`` for invalid-present values (unparseable,
+    non-finite, boolean, gender other than male/female) and for
+    present-but-out-of-range age/T/N/M. Legitimately missing fields
+    (absent/``None``/empty/numeric NaN) encode as NaN -- including
+    missing M, which is NaN, not M0; whether a missing pattern may
+    be scored is the scorer's completeness contract, not decided
+    here.
     """
     if not isinstance(clinical, dict):
         raise ValueError("clinical must be a dict")
     age = _validate_clinical_range(
-        "age", _num(clinical.get("age")), 0, 120, lo_exclusive=True)
+        "age", _num(clinical.get("age"), "age"), 0, 120, lo_exclusive=True)
     t_stage = _validate_clinical_range(
-        "T_stage", _num(clinical.get("clinical.T.Stage")), 0, 4, integer=True)
+        "T_stage", _num(clinical.get("clinical.T.Stage"), "T_stage"),
+        0, 4, integer=True)
     n_stage = _validate_clinical_range(
-        "N_stage", _num(clinical.get("Clinical.N.Stage")), 0, 3, integer=True)
+        "N_stage", _num(clinical.get("Clinical.N.Stage"), "N_stage"),
+        0, 3, integer=True)
     m_stage = _validate_clinical_range(
-        "M_stage", _num(clinical.get("Clinical.M.Stage")), 0, 1, integer=True)
-    gender = str(clinical.get("gender", "")).strip().lower()
+        "M_stage", _num(clinical.get("Clinical.M.Stage"), "M_stage"),
+        0, 1, integer=True)
+    raw_gender = clinical.get("gender")
+    if raw_gender is None or (isinstance(raw_gender, float)
+                              and math.isnan(raw_gender)) or \
+            (isinstance(raw_gender, str) and not raw_gender.strip()):
+        gender_male = float("nan")  # legitimately missing
+    elif isinstance(raw_gender, str) and \
+            raw_gender.strip().lower() in ("male", "female"):
+        gender_male = 1.0 if raw_gender.strip().lower() == "male" else 0.0
+    else:
+        raise _invalid_present(
+            "gender", "expected 'male' or 'female'")
     return {
         "age": age,
         "T_stage": t_stage,
         "N_stage": n_stage,
         "M_stage_binary": float("nan") if m_stage != m_stage else float(m_stage > 0),
-        "gender_male": 1.0 if gender == "male" else (0.0 if gender == "female" else float("nan")),
+        "gender_male": gender_male,
     }
 
 
@@ -258,11 +315,17 @@ class CoxScorer:
         self.payload = json.loads(Path(models_json).read_text(encoding="utf-8"))
 
     def _completeness(self, clin: dict, features: dict) -> dict:
-        """Imputed-feature pattern by group + contract violations."""
+        """Imputed-feature pattern by group + contract violations.
+
+        Imaging values pass through ``_num``: legitimately missing
+        (absent/``None``/empty/numeric NaN) counts toward the pattern;
+        invalid-present (``inf``, boolean, unparseable) raises
+        ``ValueError`` instead of being counted as missing.
+        """
         combined = self.payload["models"]["clinical_plus_imaging"]["features"]
         groups: dict[str, dict] = {}
         for feat in combined:
-            raw = clin[feat] if feat in clin else _num(features.get(feat))
+            raw = clin[feat] if feat in clin else _num(features.get(feat), feat)
             group = groups.setdefault(
                 _feature_group(feat),
                 {"n_features": 0, "imputed_features": []})
@@ -277,9 +340,16 @@ class CoxScorer:
         violations = []
         if len(clinical_imputed) == len(CLINICAL_FEATURES):
             violations.append(
-                "all clinical values missing/invalid "
+                "all clinical values missing "
                 f"({', '.join(clinical_imputed)})")
-        elif len(clinical_imputed) > MAX_CLINICAL_IMPUTED:
+        elif tuple(clinical_imputed) not in SCOREABLE_MISSING_PATTERNS:
+            violations.append(
+                "clinical missing pattern "
+                f"({', '.join(clinical_imputed)}) is not scoreable; "
+                "only complete, age-only, or T-stage-only missingness "
+                "is supported (N/M/gender missing and joint age+T "
+                "missing are rejected)")
+        if len(clinical_imputed) > MAX_CLINICAL_IMPUTED:
             violations.append(
                 f"clinical imputed {len(clinical_imputed)}/"
                 f"{len(CLINICAL_FEATURES)} exceeds cap "
@@ -296,7 +366,7 @@ class CoxScorer:
             violations.append(
                 "no finite imaging features provided; refusing to score "
                 "the clinical+imaging model on imputed imaging alone")
-        for name in ("shape", "first_order", "other"):
+        for name in ("shape", "first_order", "glcm", "other"):
             group = groups.get(name)
             if group and group["n_imputed"] > IMAGING_GROUP_CAPS[name]:
                 violations.append(
@@ -304,32 +374,25 @@ class CoxScorer:
                     f"{group['n_features']} exceeds cap "
                     f"{IMAGING_GROUP_CAPS[name]} "
                     f"({', '.join(group['imputed_features'])})")
-        glcm = groups.get("glcm")
-        if glcm and glcm["n_imputed"] not in (0, glcm["n_features"]):
-            violations.append(
-                f"glcm imputed {glcm['n_imputed']}/{glcm['n_features']} "
-                "is a partial GLCM block; only all-present or "
-                "whole-block-missing is supported "
-                f"({', '.join(glcm['imputed_features'])})")
         return {"groups": groups, "violations": violations}
 
     def score(self, clinical: dict, features: dict) -> dict:
         """Risk score, cohort percentile, and HR vs cohort median per model.
 
-        Missing values are median-imputed and all inputs are clipped to
-        the training 1/99% range before standardization, matching the
-        training preprocessor -- but only within the Patch F
-        completeness contract (module docstring). Unsupported sparse
-        patterns raise ``ValueError`` naming the pattern. Every result
-        carries per-model ``n_imputed``/``imputed_features`` and
+        Only complete, age-only-missing, or T-stage-only-missing
+        input scores (Patch F2 completeness contract, module
+        docstring): at most 1 of 51 combined-model features is
+        median-imputed, then all inputs are clipped to the training
+        1/99% range before standardization, matching the training
+        preprocessor. Unsupported missingness patterns and
+        invalid-present values raise ``ValueError`` naming the
+        pattern/field. Every result carries per-model
+        ``n_imputed``/``imputed_features`` and
         ``n_clipped``/``clipped_features``, an ``input_quality`` block
         (per-group completeness, explicit ``m_stage`` status, and a
         deterministic ``disclosure`` sentence naming every imputed and
         clipped feature) so no consumer can present the score without
         the disclosure being available verbatim.
-
-        Raises ``ValueError`` when a present clinical value is out of
-        range or the completeness pattern is unsupported.
         """
         if not isinstance(features, dict):
             raise ValueError("features must be a dict")
@@ -351,7 +414,7 @@ class CoxScorer:
             imputed: list[str] = []
             clipped_names: list[str] = []
             for i, feat in enumerate(model["features"]):
-                raw = clin[feat] if feat in clin else _num(features.get(feat))
+                raw = clin[feat] if feat in clin else _num(features.get(feat), feat)
                 if raw != raw:  # NaN -> training median impute, flagged
                     imputed.append(feat)
                     raw = prep["median"][i]
@@ -380,6 +443,9 @@ class CoxScorer:
         results["imaging_percentile_shift"] = round(ci - c, 1)
         results["input_quality"] = {
             "completeness_contract": {
+                "scoreable_missing_patterns": [
+                    list(pattern) for pattern in SCOREABLE_MISSING_PATTERNS],
+                "max_combined_imputed": MAX_COMBINED_IMPUTED,
                 "max_clinical_imputed": MAX_CLINICAL_IMPUTED,
                 "max_stage_imputed": MAX_STAGE_IMPUTED,
                 "imaging_group_caps": dict(IMAGING_GROUP_CAPS),

@@ -115,26 +115,36 @@ def _canonical_histology(value: object) -> str:
 def _allowlisted_clinical(row: dict) -> dict:
     """Project a raw clinical row onto the allowlist, values sanitized.
 
-    Numeric fields keep their source string only when it parses as a
-    finite number (otherwise missing, ``""``); gender/histology/overall
-    stage are canonicalized. Range validation of present age/T/N/M is
-    done by ``clinical_values`` in ``load_patient``.
+    Legitimately missing numeric/gender fields (absent, ``None``,
+    empty, numeric NaN) become ``""``. Invalid-present values --
+    ``"70 years"``, ``"inf"``, ``"T2"``, gender ``"unknown"``/``"M"``
+    -- are not collapsed to ``""`` (Patch F2): they raise
+    ``ValueError`` via ``clinical_values`` before anything is
+    returned, so an invalid value can neither reach the model as
+    free text nor be silently median-imputed downstream as if the
+    field were missing. Histology/overall stage are not model
+    features; they keep their anti-injection canonicalization
+    (unrecognized -> ``"unknown"``/``""``).
     """
     clinical = {}
     for column in CLINICAL_ALLOWLIST:
-        raw = str(row.get(column) or "").strip()
-        if column in ("age", "clinical.T.Stage", "Clinical.N.Stage",
-                      "Clinical.M.Stage"):
-            try:
-                clinical[column] = raw if math.isfinite(float(raw)) else ""
-            except ValueError:
-                clinical[column] = ""
-        elif column == "gender":
-            clinical[column] = raw.lower() if raw.lower() in ("male", "female") else ""
+        value = row.get(column)
+        if value is None or (isinstance(value, float)
+                             and math.isnan(value)):
+            raw = ""  # legitimately missing
+        else:
+            raw = str(value).strip()
+        if column == "gender":
+            clinical[column] = raw.lower()
         elif column == "Histology":
             clinical[column] = _canonical_histology(raw)
         elif column == "Overall.Stage":
             clinical[column] = raw if _OVERALL_STAGE_RE.match(raw) else ""
+        else:  # numeric: age / T / N / M, validated below
+            clinical[column] = raw
+    # Fail closed on invalid-present / out-of-range values; only a
+    # validated dict is ever returned to the model or stored.
+    clinical_values(clinical)
     return clinical
 
 # TCIA NSCLC-Radiomics PatientIDs in this cohort look like LUNG1-001.
@@ -308,8 +318,11 @@ class OncologyTools:
 
         Duplicate PatientID rows are ambiguous (training dedup and a
         first-row read can disagree on the same patient), so they fail
-        closed instead of silently taking the first. Present-but-out-
-        of-range age/T/N/M likewise raise via ``clinical_values``.
+        closed instead of silently taking the first. Invalid-present
+        values (``"70 years"``, ``"inf"``, gender ``"unknown"``) and
+        present-but-out-of-range age/T/N/M likewise raise, via
+        ``_allowlisted_clinical``/``clinical_values``; legitimately
+        missing fields load as ``""`` and are gated at scoring time.
         """
         matches = []
         with open(self.paths.clinical_csv, newline="", encoding="utf-8") as f:
@@ -323,7 +336,7 @@ class OncologyTools:
                 f"{patient_id}: {len(matches)} clinical rows for one PatientID; "
                 "refusing to pick one")
         clinical = _allowlisted_clinical(matches[0])
-        clinical_values(clinical)  # range validation; raises on invalid present values
+        clinical_values(clinical)  # re-validate; _allowlisted already raised
         self._patient(patient_id)["clinical"] = clinical
         return {"patient_id": patient_id, "clinical": clinical,
                 "note": "survival outcome withheld from the agent"}
@@ -340,8 +353,9 @@ class OncologyTools:
         state.pop("percentiles", None)
         # Non-finite features (e.g. GLCM on a tiny mask) are missing,
         # reported as None + named -- never serialized as bare NaN and
-        # never presented as a measured value. The scorer median-imputes
-        # and flags them by name.
+        # never presented as a measured value. Since Patch F2 the
+        # scorer rejects any missing imaging feature rather than
+        # median-imputing it, so such a case cannot be scored.
         key = {}
         missing_key = []
         for col, _ in KEY_FEATURES:
